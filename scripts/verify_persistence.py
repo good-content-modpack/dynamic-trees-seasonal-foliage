@@ -1,4 +1,4 @@
-"""Require both independent native-process receipts; never substitute a unit round-trip."""
+"""Verify a new-world, two-process seasonal canopy proof."""
 import json
 import sys
 from pathlib import Path
@@ -10,27 +10,30 @@ assert not list(attempt.glob('failure-*.json')), 'Native persistence failure rec
 baseline = json.loads((attempt / 'baseline.json').read_text())
 write = json.loads((attempt / 'success-write.json').read_text())
 read = json.loads((attempt / 'success-read.json').read_text())
-assert baseline['schema'] == 'bst.persistence.v1'
-mode = baseline.get('mode', 'winter')
+assert baseline['schema'] == 'bst.persistence.v2'
+mode = baseline['mode']
 assert mode in ('winter', 'partialAutumn', 'earlyBranchDamage')
+assert len(baseline['leaves']) >= 20 and len(baseline['branches']) >= 5
+assert write['leaves'] == len(baseline['savedLeaves'])
 if mode == 'partialAutumn':
-    assert baseline['planComplete'] is True
-    assert baseline['planSize'] == len(baseline['allPlan']) == len(baseline['summerLeaves'])
-    assert 0 < len(baseline['tickets']) < baseline['planSize']
-    assert len(baseline['remainingPlan']) == len(baseline['partialLeaves'])
-    assert len(baseline['tickets']) + len(baseline['remainingPlan']) == baseline['planSize']
-for receipt, stage in ((write, 'write'), (read, 'read')):
-    assert receipt['schema'] == 'bst.persistence.receipt.v1'
+    assert 0 < write['leaves'] < len(baseline['leaves'])
+else:
+    assert write['leaves'] == 0
+for stage, receipt in [('write', write), ('read', read)]:
+    assert receipt['schema'] == 'bst.persistence.receipt.v2'
     assert receipt['status'] == 'PASS' and receipt['stage'] == stage
     assert receipt['attempt'] == attempt.name == baseline['attempt']
     assert receipt['worldMarker'] == baseline['worldMarker']
-    assert receipt['rootIncarnation'] == baseline['rootIncarnation']
+    assert receipt['rootState'] == baseline['rootState']
     assert receipt.get('mode', 'winter') == mode
-    expected = baseline['planSize'] if mode == 'partialAutumn' and stage == 'read' else len(baseline['tickets'])
-    assert receipt['tickets'] == expected > 0
 assert (write['pid'], write['vmStart']) != (read['pid'], read['vmStart']), 'Same JVM is not a restart'
 assert write['pid'] == baseline['writePid'] and write['vmStart'] == baseline['writeVmStart']
-assert write['consumed'] == 0 and read['consumed'] == read['tickets']
 assert read['serverTick'] > write['serverTick'], 'Saved world time did not advance'
+assert write['wood'] == baseline['branches']
+expected = write['wood'].copy()
+if mode == 'earlyBranchDamage':
+    expected.remove({'pos': baseline['damageBranch'], 'state': baseline['damageBranchState']})
+assert read['wood'] == expected and read['leaves'] * 2 >= len(baseline['leaves'])
 assert (attempt / 'world' / 'level.dat').is_file()
-print(f'Native two-process persistence PASS: {attempt.name}, mode={mode}, {read["tickets"]} opportunities')
+assert not (attempt / 'world/data/better_seasonal_trees_tickets.dat').exists()
+print(f"Native two-process persistence PASS: {attempt.name}, mode={mode}, {read['leaves']} leaves")

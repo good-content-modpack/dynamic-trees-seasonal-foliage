@@ -1,7 +1,6 @@
 package com.bettercontent.seasonaltrees.gametest;
 
 import com.bettercontent.seasonaltrees.BetterSeasonalTrees;
-import com.bettercontent.seasonaltrees.runtime.SeasonalLedger;
 import com.bettercontent.seasonaltrees.runtime.SeasonalRuntime;
 import com.ferreusveritas.dynamictrees.block.leaves.DynamicLeavesBlock;
 import com.ferreusveritas.dynamictrees.block.rooty.RootyBlock;
@@ -48,7 +47,7 @@ public final class SeasonalInverseChunkGameTests {
     private SeasonalInverseChunkGameTests() { }
 
     @GameTest(batch = "seasonal_chunk_inverse", template = "seasonal_chunk", timeoutTicks = 2200)
-    public static void loadedCrownCannotGrowIntoPendingCellWithoutOwner(GameTestHelper h) {
+    public static void loadedCrownRespectsDormancyWithoutRoot(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         Set<ChunkPos> ownedForced = new LinkedHashSet<>();
         List<ChunkPos> ring = new ArrayList<>();
@@ -56,6 +55,7 @@ public final class SeasonalInverseChunkGameTests {
             for (int cz = ROOT_CHUNK.z - 2; cz <= ROOT_CHUNK.z + 2; cz++)
                 ring.add(new ChunkPos(cx, cz));
         int[] baselineCount = new int[1];
+        java.util.Map<BlockPos,BlockState> original = new java.util.HashMap<>();
         BlockPos[] pendingCell = new BlockPos[1];
         boolean[] crownHeld = new boolean[1];
 
@@ -86,6 +86,7 @@ public final class SeasonalInverseChunkGameTests {
         h.runAtTickTime(50, () -> {
             List<BlockPos> canopy = leaves(level);
             baselineCount[0] = canopy.size();
+            for (var p : canopy) original.put(p, level.getBlockState(p));
             h.assertTrue(baselineCount[0] >= 20, "Native inverse canopy too small");
             h.assertTrue(canopy.stream().anyMatch(pos -> new ChunkPos(pos).equals(CROWN_CHUNK)),
                 "Native inverse canopy did not cross into crown chunk");
@@ -101,29 +102,14 @@ public final class SeasonalInverseChunkGameTests {
             setPhase(level, 9.1);
         });
         h.runAtTickTime(500, () -> {
-            SeasonalLedger.Tree tree = SeasonalLedger.get(level).find(ROOT);
-            h.assertTrue(tree != null && tree.tickets.size() == baselineCount[0] && leaves(level).isEmpty(),
-                "Inverse winter tickets do not match native canopy");
-            h.assertTrue(tree.tickets.values().stream().noneMatch(ticket -> ticket.consumed),
-                "Inverse winter ticket consumed before spring");
+            h.assertTrue(leaves(level).isEmpty(), "Inverse winter canopy survived");
             setPhase(level, 0.25);
         });
         h.runAtTickTime(900, () -> {
-            SeasonalLedger.Tree tree = SeasonalLedger.get(level).find(ROOT);
-            h.assertTrue(tree != null, "Inverse root ledger missing before unload");
-            SeasonalLedger.Ticket qualified = tree.tickets.values().stream()
-                .filter(ticket -> !ticket.consumed && new ChunkPos(ticket.pos).equals(CROWN_CHUNK)
-                    && ticket.pos.getX() >= CROWN_CHUNK.getMinBlockX() + 1
-                    && ticket.pos.getX() <= CROWN_CHUNK.getMaxBlockX() - 1
-                    && ticket.pos.getZ() >= CROWN_CHUNK.getMinBlockZ() + 1
-                    && ticket.pos.getZ() <= CROWN_CHUNK.getMaxBlockZ() - 1
-                    && level.getBlockState(ticket.pos).isAir())
-                .filter(ticket -> nativeSiteQualified(level, ticket))
-                .findFirst().orElseThrow(() -> new AssertionError(
-                    "No native-qualified pending crown cell before inverse unload"));
-            pendingCell[0] = qualified.pos;
-            h.assertTrue(SeasonalLedger.get(level).pendingTicketOwnersAt(pendingCell[0])
-                    .contains(ROOT.asLong()), "Pending crown position lacks persisted owner index");
+            pendingCell[0] = original.entrySet().stream().map(e -> new Site(e.getKey(),e.getValue()))
+                .filter(t -> new ChunkPos(t.pos).equals(CROWN_CHUNK) && (t.pos.getX()&15)>0 && (t.pos.getX()&15)<15
+                        && (t.pos.getZ()&15)>0 && (t.pos.getZ()&15)<15 && level.getBlockState(t.pos).isAir())
+                .filter(t -> nativeSiteQualified(level,t)).findFirst().orElseThrow().pos;
             for (ChunkPos chunk : ownedForced) {
                 h.assertTrue(level.setChunkForced(chunk.x, chunk.z, false),
                     "Could not release inverse preparation ticket " + chunk);
@@ -146,10 +132,8 @@ public final class SeasonalInverseChunkGameTests {
                     level.getChunkSource().getChunkNow(ROOT_CHUNK.x, ROOT_CHUNK.z) == null,
                 "Owner root chunk did not actually unload; inverse proof inconclusive: "
                     + level.getChunkSource().chunkMap.getChunkDebugData(ROOT_CHUNK));
-            SeasonalLedger.Ticket ticket = SeasonalLedger.get(level).find(ROOT)
-                .tickets.get(pendingCell[0].asLong());
-            h.assertTrue(ticket != null && !ticket.consumed && level.getBlockState(pendingCell[0]).isAir(),
-                "Pending crown cell changed before native growth attempt");
+            Site ticket = new Site(pendingCell[0], original.get(pendingCell[0]));
+            h.assertTrue(level.getBlockState(ticket.pos).isAir(), "Dormant crown cell filled");
             h.assertTrue(nativeSiteQualified(level, ticket),
                 "Pending crown cell is not natively suitable with owner unloaded");
             h.assertTrue(level.getChunkSource().getChunkNow(ROOT_CHUNK.x, ROOT_CHUNK.z) == null,
@@ -160,13 +144,11 @@ public final class SeasonalInverseChunkGameTests {
                 int hydration = leaves.getHydrationLevelFromNeighbors(level, ticket.pos, properties);
                 boolean grew = leaves.growLeavesIfLocationIsSuitable(level, properties,
                     ticket.pos, Integer.valueOf(hydration));
-                h.assertTrue(!grew && level.getBlockState(ticket.pos).isAir() && !ticket.consumed,
+                h.assertTrue(!grew && level.getBlockState(ticket.pos).isAir(),
                     "Native DT growth filled or consumed a pending crown cell without its owner");
                 h.assertTrue(level.getChunkSource().getChunkNow(ROOT_CHUNK.x, ROOT_CHUNK.z) == null,
                     "Native growth attempt force-loaded absent owner root chunk");
             }
-            h.assertTrue(SeasonalLedger.get(level).pendingTicketOwnersAt(pendingCell[0])
-                    .contains(ROOT.asLong()), "Native growth lost pending owner provenance");
             if (crownHeld[0]) {
                 level.getChunkSource().removeRegionTicket(CROWN_BORDER, CROWN_CHUNK, 0, CROWN_CHUNK);
                 crownHeld[0] = false;
@@ -176,7 +158,8 @@ public final class SeasonalInverseChunkGameTests {
         });
     }
 
-    private static boolean nativeSiteQualified(ServerLevel level, SeasonalLedger.Ticket ticket) {
+    private record Site(BlockPos pos, BlockState state) {}
+    private static boolean nativeSiteQualified(ServerLevel level, Site ticket) {
         if (!(ticket.state.getBlock() instanceof DynamicLeavesBlock leaves)) return false;
         var properties = leaves.getProperties(ticket.state);
         return leaves.isLocationSuitableForNewLeaves(level, properties, ticket.pos)

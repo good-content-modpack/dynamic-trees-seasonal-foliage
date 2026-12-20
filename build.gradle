@@ -95,11 +95,15 @@ minecraft {
 repositories {
     mavenCentral()
     maven { url = 'https://maven.minecraftforge.net' }
+    maven { url = 'https://www.cursemaven.com'; content { includeModule 'curse.maven', 'distant-horizons-508933' } }
     maven { url = 'https://cursemaven.com'; content { includeGroup 'curse.maven' } }
 }
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.4.22'
     implementation fg.deobf('curse.maven:dynamic-trees-252818:8227003')
+    def dh = fg.deobf('curse.maven:distant-horizons-508933:10154159')
+    compileOnly dh
+    testRuntimeOnly dh
     implementation fg.deobf('curse.maven:serene-seasons-291874:8246702')
     implementation fg.deobf('curse.maven:glitchcore-955399:5787839')
     runtimeOnly fg.deobf('curse.maven:patchouli-306770:7731017')
@@ -201,7 +205,7 @@ tasks.matching { it.name.startsWith('prepareRunServer') }.configureEach { depend
 tasks.register('runPersistenceServer') { dependsOn 'runServer' }
 tasks.register('verifyNativeLog', Exec) {
     dependsOn 'runGameTestServer'
-    commandLine 'python3', '-B', 'scripts/verify_native.py', new File(attemptDir, 'logs/latest.log').absolutePath, '6'
+    commandLine 'python3', '-B', 'scripts/verify_native.py', new File(attemptDir, 'logs/latest.log').absolutePath, '7'
 }
 tasks.register('verifyRuntimeJar', Exec) {
     dependsOn 'stageRuntimeJar'

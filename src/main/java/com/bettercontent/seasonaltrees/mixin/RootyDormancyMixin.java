@@ -28,6 +28,6 @@ public abstract class RootyDormancyMixin {
     private void betterSeasonalTrees$admitGeneratedRoot(BlockState state, Level level, BlockPos root,
                                                          RandomSource random, boolean natural,
                                                          CallbackInfo ci) {
-        if (level instanceof ServerLevel server) SeasonalRuntime.ensureTracked(server, root);
+        if (level instanceof ServerLevel server) SeasonalRuntime.discoverRoot(server, root);
     }
 }

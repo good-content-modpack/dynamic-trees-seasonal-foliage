@@ -33,7 +33,7 @@ import java.util.*;
 @PrefixGameTestTemplate(false)
 public final class SeasonalPilotGameTests {
     @GameTest(template = "empty", timeoutTicks = 2100)
-    public static void nativeBirchCherryDormancyAndOneUseRestoration(GameTestHelper h) {
+    public static void nativeBirchCherryDormancyAndNaturalRegrowth(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         int[] maxWork = new int[2];
         h.onEachTick(() -> {
@@ -115,6 +115,12 @@ public final class SeasonalPilotGameTests {
             }
             setPhase(level, 9.1);
         });
+        // Once winter settles there is no polling of captured trees or pending leaves.
+        for (int t = 360; t < 400; t++) h.runAtTickTime(t, () -> {
+            var idle = SeasonalRuntime.budgetSnapshot();
+            h.assertTrue(idle.rootBacklog() == 0 && idle.chunkBacklog() == 0
+                    && idle.inspections() == 0 && idle.mutations() == 0, "Unexpected idle work: " + idle);
+        });
         h.runAtTickTime(400, () -> {
             for (int i = 0; i < 2; i++) {
                 var state = SeasonalRuntime.inspectSnapshot(level, roots.get(i));
@@ -128,11 +134,6 @@ public final class SeasonalPilotGameTests {
                 h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                         new net.minecraft.world.phys.AABB(roots.get(i).offset(-12, -2, -12), roots.get(i).offset(12, 32, 12))).isEmpty(),
                         "Seasonal shedding produced harvest/seed/leaf item entities");
-                var record = com.bettercontent.seasonaltrees.runtime.SeasonalLedger.get(level).find(roots.get(i));
-                if (record != null) for (var entry : originalLeaves.get(i).entrySet())
-                    if (!record.tickets.containsKey(entry.getKey().asLong()))
-                        System.out.println("SEASONAL_MISSING_TICKET " + species[i] + " pos=" + entry.getKey() + " baseline=" + entry.getValue() + " current=" + level.getBlockState(entry.getKey()) + " nativeBaseline=" + nativeEligibility.get(entry.getKey()));
-                h.assertTrue(state.tickets() == originalLeaves.get(i).size(), "Seasonal provenance lost leaves: " + species[i] + " " + state + " expected=" + originalLeaves.get(i).size());
                 h.assertTrue(level.getBlockState(roots.get(i)).getBlock() instanceof RootyBlock, "Dormancy killed root");
                 h.assertTrue(find(level, roots.get(i), false).equals(originalBranches.get(i)), "Dormancy changed wood network");
                 h.assertTrue(level.getBrightness(LightLayer.SKY, lightProbe[i]) > beforeLight[i], "Real shedding did not admit skylight");
@@ -146,27 +147,15 @@ public final class SeasonalPilotGameTests {
             setPhase(level, 1.0 / 3.0);
         });
         h.runAtTickTime(850, () -> {
-            var record = com.bettercontent.seasonaltrees.runtime.SeasonalLedger.get(level).find(roots.get(0));
-            for (var ticket : record.tickets.values()) if (level.getBlockState(ticket.pos).getBlock() != ticket.state.getBlock())
-                System.out.println("SEASONAL_DAY7_GAP pos=" + ticket.pos + " outcome=" + ticket.outcome + " suitabilityMask=" + ticket.suitabilityMask + " support=" + ticket.support + "=" + level.getBlockState(ticket.support));
-            h.assertTrue(find(level, roots.get(0), true).keySet().containsAll(originalLeaves.get(0).keySet()),
-                    "Birch missed its seven-day opportunity window: " + SeasonalRuntime.inspectSnapshot(level, roots.get(0)));
+            h.assertTrue(find(level, roots.get(0), true).size()*2 >= originalLeaves.get(0).size(), "Bare birch did not recover");
             setPhase(level, 2.0 / 3.0);
         });
         h.runAtTickTime(1050, () -> {
             for (int i = 0; i < 2; i++) {
                 Map<BlockPos, BlockState> after = find(level, roots.get(i), true);
                 var state = SeasonalRuntime.inspectSnapshot(level, roots.get(i));
-                for (BlockPos missing : originalLeaves.get(i).keySet()) if (!after.containsKey(missing)) {
-                    var ticket = com.bettercontent.seasonaltrees.runtime.SeasonalLedger.get(level).find(roots.get(i)).tickets.get(missing.asLong());
-                    DynamicLeavesBlock leaf = (DynamicLeavesBlock) originalLeaves.get(i).get(missing).getBlock();
-                    var properties = leaf.getProperties(originalLeaves.get(i).get(missing));
-                    System.out.println("SEASONAL_RESTORE_GAP species=" + species[i] + " pos=" + missing + " ticketSupport=" + (ticket == null ? "none" : ticket.support + "=" + level.getBlockState(ticket.support) + " outcome=" + ticket.outcome + " suitabilityMask=" + ticket.suitabilityMask)
-                            + " nativeHydrationNow=" + leaf.getHydrationLevelFromNeighbors(level, missing, properties)
-                            + " nativeBaseline=" + nativeEligibility.get(missing));
-                }
-                h.assertTrue(after.keySet().equals(originalLeaves.get(i).keySet()), "Native canopy did not fully recover: " + species[i] + " actual=" + after.size() + " expected=" + originalLeaves.get(i).size() + " " + state);
-                h.assertTrue(state.pending() == 0 && state.consumed() == state.tickets(), "Restoration attempts not consumed");
+                h.assertTrue(after.size()*2 >= originalLeaves.get(i).size(), "Canopy did not recover: " + species[i] + " " + after.size() + " " + state);
+                h.assertTrue(find(level, roots.get(i), false).equals(originalBranches.get(i)), "Regrowth changed wood");
                 h.assertTrue(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                         new net.minecraft.world.phys.AABB(roots.get(i).offset(-12, -2, -12), roots.get(i).offset(12, 32, 12))).isEmpty(),
                         "Seasonal restoration produced harvest/seed/leaf item entities");
@@ -179,28 +168,31 @@ public final class SeasonalPilotGameTests {
         });
         h.runAtTickTime(1200, () -> {
             for (int i = 0; i < 2; i++) {
-                h.assertTrue(find(level, roots.get(i), true).keySet().equals(originalLeaves.get(i).keySet()), "Restored canopy died during native hydration maintenance");
-                BlockPos target = originalLeaves.get(i).keySet().stream().max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
+                var living = find(level, roots.get(i), true);
+                h.assertTrue(living.size()*2 >= originalLeaves.get(i).size(), "Regrowth failed hydration");
+                BlockPos target = living.keySet().stream().max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
                 prunedAfterRestore[i] = target;
                 level.destroyBlock(target, false);
             }
         });
         h.runAtTickTime(1400, () -> {
             for (int i = 0; i < 2; i++) {
-                // Native DT maintenance is allowed; only the seasonal opportunity ledger must remain consumed.
-                var snapshot = SeasonalRuntime.inspectSnapshot(level, roots.get(i));
-                h.assertTrue(snapshot.pending() == 0 && snapshot.consumed() == snapshot.tickets(), "Pruning created new restoration opportunities");
-                // Remove again immediately before next capture, so native maintenance cannot confound provenance.
-                level.destroyBlock(prunedAfterRestore[i], false);
+                h.assertTrue(!SeasonalRuntime.inspectSnapshot(level, roots.get(i)).queued(), "Regrowth failed to drain");
             }
-            // The next autumn capture must not manufacture historical foliage where the player pruned.
+            setPhase(level, 8.5);
+        });
+        h.runAtTickTime(1600, () -> {
+            for (int i = 0; i < 2; i++) {
+                int remaining = find(level, roots.get(i), true).size();
+                h.assertTrue(remaining > 0 && remaining < originalLeaves.get(i).size(),
+                        "Partial autumn expected for " + species[i] + ", got " + remaining);
+            }
             setPhase(level, 9.2);
         });
         h.runAtTickTime(1800, () -> {
             for (int i = 0; i < 2; i++) {
                 var state = SeasonalRuntime.inspectSnapshot(level, roots.get(i));
                 h.assertTrue(find(level, roots.get(i), true).isEmpty(), "Second winter failed");
-                h.assertTrue(state.pending() <= originalLeaves.get(i).size() - 1, "Pruned leaf acquired next-year ticket");
             }
             System.out.println("SEASONAL_NATIVE_BUDGET maxima=" + maxWork[0] + "/" + maxWork[1] + " limits=64/2048");
             setPhase(level, 4.0);

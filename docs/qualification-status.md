@@ -1,12 +1,24 @@
 # Implementation and historical qualification status — NOT RELEASE-CERTIFIED
 
+## Natural regrowth (2026-12-19 UTC, disposable worlds only)
+
+The user approved replacing one-use restoration tests and excluded backward compatibility. Old ledger-schema, tombstone, exact-coordinate and consumption assertions no longer qualify this implementation. Keep older saves on the previous version.
+
+- `leafproof-ninth-FGZOEf`: `verifyFull`, 39 unit tests, seven required native tests and runtime JAR verification passed. Visual harness compiled, not run. The pilot observed zero seasonal inspections and mutations for 40 settled winter ticks. This is a scheduler counter, not a CPU measurement.
+- `canopy-FGZOEf-a-winter`, `-a-partialAutumn` and `-a-earlyBranchDamage`: independent write/read JVM pairs passed. Summer → saved → recovered leaf counts were 263 → 0 → 523, 270 → 56 → 523 and 259 → 0 → 481. Wood remained 60, 60 and 59 blocks respectively; the third case removed one branch before the first tick after restart. Regrowth was denser than the baseline; these counts are not a long-term canopy equilibrium. After the final native update requeue guard, `canopy-FGZOEf-b-winter` and `canopy-FGZOEf-b-partialAutumn` passed again (277 → 0 → 523 and 275 → 63 → 523, unchanged wood, no ticket file).
+- No world ticket file in those three fixtures. The earlier ticket-based single-tree `leafproof-FGZOEf-winter2` file was 5,042 bytes (65,290 uncompressed). Directly generated fixture trees do not exercise normal FEATURES receipts. A partial-autumn read-stage save spent about 68 seconds saving the Overworld; a thread dump showed `ChunkStorage.flushWorker` waiting and `RegionFile.writeHeader` in native positional I/O. No general save-speed improvement is established.
+- Earlier attempts retained: unsupported baseline foliage, missed recovery after FULL demotion, a summer reconciliation expectation, invalid test profile construction, and a compile during the root-hook edit. FULL availability is now checked with a bounded retry even without a second chunk-load event.
+- Not qualified: full-pack generation before first visibility, two-client rendering/reconnect, maple boundaries, tropical addon-specific behavior, sustained canopy density and comparative performance. No deployment or distribution.
+
+## Historical November source batch
+
 Updated 2026-11-02 13:29 UTC. The latest user clarification is **implementation and UNIT TESTS ONLY** (relayed by the progress-audit coordinator). Focused isolated unit tests and necessary compilation are permitted. No game/mod-loader bootstrap, integration/end-to-end/native tests, Forge GameTests, client/server/world launches, loader probes, smoke runs, visual harnesses or qualification campaigns; no aggregate tasks that also launch prohibited tests. Historical release gates below are not prerequisites or execution authority.
 
 Current task state: the spring-generation extension is implemented at source and compiled with21/21 focused isolated tests passing. GPT-6 runtime worker w11:pF and test worker w11:pG have handed off their changes; coordinator wJ:p2A integrated the three mixins and exact config change. Old core/data/art workers remain released. Shared resource coordination and the four-family-writer limit remain in force; historical assignments do not authorize self-resume.
 
 The pack's `config/sereneseasons/seasons.toml` starting_sub_season was changed2 ->1 for new-world early spring only. Normal DT FEATURES generation records exact new cells per chunk and initializes foliage on the main thread before the first client chunk packet. Geometry-derived bounds replace the arbitrary8,192/65,536 cutoffs; unsupported exact leaves are still filtered but never gain repair authority. An unexpectedly unavailable required clock aborts publication instead of guessing a phase. See `spring-generation.md` for the pinned source ordering, excluded/unsupported paths and persistence limitations. No native/gameplay/visual evidence was produced. The earlier assembled JAR does NOT include this extension, and no replacement JAR was packaged/installed. No loader/world/native/visual/smoke run, deployment, manifest refresh, commit/push or player-world changes are authorized.
 
-## Current implementation
+## November implementation
 
 - Pilot seasonal cycle, safety and cross-chunk behaviour passed on earlier snapshots. Partial-autumn two-JVM persistence and correctly lit real client renders were subsequently obtained; exact scopes are recorded below.
 - The48-profile catalogue is now authored, with optional-mod handling and no invented cinnamon/clove identities. Runtime source adds tropical root-local calendar behaviour, evergreen visual-only ownership and frozen per-root visual context. Full client/network/generated-asset integration is authored, including native alternate-leaf identity, conifer branch-cell metadata, planted-root admission and native foliage-growth ownership refresh.

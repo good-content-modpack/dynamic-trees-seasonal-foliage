@@ -90,68 +90,9 @@ final class GenerationCanopyDataTest {
         assertFalse(valid(wrongType, CHUNK));
     }
 
-    @Test void disabledCalendarRetiresOnlyUninitializedLeafReceiptsOnce() {
-        CompoundTag active = leaf(LEAF.east(), SUPPORT.east(), 1);
-        active.putLong("targetCycle", 4);
-        active.putDouble("deadline", .21);
-        CompoundTag marker = payload(header(), leaf(LEAF, SUPPORT, 0), active,
-                leaf(LEAF.east(2), SUPPORT.east(2), 2));
-        assertTrue(valid(marker, CHUNK));
-        assertEquals(1, GenerationCanopyData.retirePending(marker));
-        ListTag entries = marker.getList("leaves", net.minecraft.nbt.Tag.TAG_COMPOUND);
-        assertTrue(entries.getCompound(0).getBoolean("header"));
-        assertFalse(entries.getCompound(0).contains("status"));
-        assertEquals(2, entries.getCompound(1).getInt("status"));
-        assertEquals(1, entries.getCompound(2).getInt("status"));
-        assertEquals(4, entries.getCompound(2).getLong("targetCycle"));
-        assertEquals(.21, entries.getCompound(2).getDouble("deadline"));
-        assertEquals(2, entries.getCompound(3).getInt("status"));
-        assertTrue(valid(marker, CHUNK));
-        assertEquals(0, GenerationCanopyData.retirePending(marker),
-                "reload must never renew an initial status0 opportunity");
+    @Test void clearedReceiptIsNotAValidGeneration() {
+        assertFalse(valid(new CompoundTag(), CHUNK));
     }
-
-    @Test void resolutionPassClosesOnlyItsActiveLeavesAndReplayIsANoOp() {
-        CompoundTag first = activeLeaf(0), second = activeLeaf(1), deferred = activeLeaf(2);
-        CompoundTag pending = leaf(LEAF.east(3), SUPPORT.east(3), 0);
-        CompoundTag data = payload(header(), first, second, deferred, pending);
-        assertTrue(valid(data, CHUNK));
-        Set<Long> completed = Set.of(LEAF.asLong(), LEAF.east().asLong(), LEAF.east(3).asLong(), ROOT.asLong());
-        assertTrue(GenerationCanopyData.closeResolved(data, completed));
-        assertEquals(2, first.getInt("status"));
-        assertEquals(2, second.getInt("status"));
-        assertEquals(1, deferred.getInt("status"));
-        assertEquals(0, pending.getInt("status"));
-        assertTrue(valid(data, CHUNK));
-        CompoundTag nextPass = data.copy();
-        assertFalse(GenerationCanopyData.closeResolved(nextPass, completed));
-        assertEquals(data, nextPass);
-        assertTrue(GenerationCanopyData.closeResolved(nextPass, Set.of(LEAF.east(2).asLong())));
-    }
-
-    private static CompoundTag activeLeaf(int offset) {
-        CompoundTag item = leaf(LEAF.east(offset), SUPPORT.east(offset), 1);
-        item.putLong("targetCycle", 4);
-        item.putDouble("deadline", .21);
-        return item;
-    }
-
-    @Test void onlyExactRootHeadersContributePreTreeTombstoneEpochs() {
-        BlockPos otherRoot = ROOT.east(2);
-        UUID otherHeaderEpoch = UUID.fromString("967fc58f-47d0-4e5b-a5a4-04e6fac32ba8");
-        UUID leafOnlyEpoch = UUID.fromString("2eaf92c2-ec6d-4f57-bcc7-88ac4ca68aa1");
-        CompoundTag otherHeader = header();
-        otherHeader.putLong("root", otherRoot.asLong());
-        otherHeader.putUUID("generation", otherHeaderEpoch);
-        CompoundTag leafOnly = leaf(LEAF, SUPPORT, 0);
-        leafOnly.putUUID("generation", leafOnlyEpoch);
-        CompoundTag marker = payload(header(), otherHeader, leafOnly);
-        assertTrue(valid(marker, CHUNK));
-        assertEquals(Set.of(GENERATION), GenerationCanopyData.rootGenerations(marker, ROOT));
-        assertEquals(Set.of(otherHeaderEpoch), GenerationCanopyData.rootGenerations(marker, otherRoot));
-        assertTrue(GenerationCanopyData.rootGenerations(marker, ROOT.east(4)).isEmpty());
-    }
-
     @Test void unsupportedTerminalLeafIsTrackedWithoutInventingRestorationSupport() {
         CompoundTag unsupported = leaf(LEAF, LEAF, 0);
         unsupported.putBoolean("restorable", false);

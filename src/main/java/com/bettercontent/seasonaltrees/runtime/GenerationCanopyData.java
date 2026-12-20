@@ -94,8 +94,7 @@ public final class GenerationCanopyData {
         Map<ChunkAccess, ListTag> additions = new HashMap<>();
         UUID generation = UUID.randomUUID();
         ChunkAccess origin = region.getChunk(root.getX() >> 4, root.getZ() >> 4);
-        // A header in the root chunk allows removal to tombstone this exact incarnation before
-        // any later leaf chunk is loaded; never infer generation from a normal root discovery.
+        // Group only writes from this native generation, never existing foliage.
         CompoundTag header = new CompoundTag();
         header.putLong("root", root.asLong()); header.putUUID("generation", generation);
         header.putString("species", species.getRegistryName().toString());
@@ -354,160 +353,65 @@ public final class GenerationCanopyData {
         var parsed = property.getValue(value);
         return parsed.isPresent() ? state.setValue(property, parsed.get()) : null;
     }
-    /** ChunkMap posts ChunkEvent.Load on its main-thread mailbox before sending a client chunk packet. */
+    /** One-shot pre-publication filter. Only unfinished protochunks need a receipt. */
     public static void admit(ServerLevel level, LevelChunk chunk) {
         CompoundTag data = snapshot(chunk);
         if (data.isEmpty() || !validatePayload(data, chunk.getPos(),
                 chunk.getMinBuildHeight(), chunk.getMaxBuildHeight())) return;
         SeasonClock.Reading reading = SeasonClock.read(level);
-        if (reading == null) {
-            // An explicitly nonseasonal dimension is native/unchanged. SS initializes its
-            // provider and config before ServerLevel creation and creates SavedData on demand;
-            // a missing clock in an enabled dimension is exceptional, never an inferred phase.
-            if (sereneseasons.init.ModConfig.seasons != null
-                    && !sereneseasons.init.ModConfig.seasons.isDimensionWhitelisted(level.dimension())) {
-                if (retirePending(data) > 0) replace(chunk, data);
-                return;
-            }
-            int excluded = retireExcludedPending(data);
-            if (hasEligiblePending(data))
-                throw new IllegalStateException("Seasonal tree birth requires Serene Seasons calendar before chunk publication: "
-                        + level.dimension().location() + " " + chunk.getPos());
-            if (excluded > 0) replace(chunk, data);
-            return;
-        }
-        SeasonalLedger ledger = SeasonalLedger.get(level);
-        ledger.observeCycle(reading.cycleTick(), reading.cycleDuration(), level.getGameTime());
-        ListTag leaves = data.getList("leaves", Tag.TAG_COMPOUND);
-        boolean changed = false;
-        Set<BlockPos> canopySnow = new HashSet<>();
-        Set<BlockPos> canopyWebs = new HashSet<>();
+        if (reading == null && (sereneseasons.init.ModConfig.seasons == null
+                || sereneseasons.init.ModConfig.seasons.isDimensionWhitelisted(level.dimension()))
+                && hasEligiblePending(data))
+            throw new IllegalStateException("Missing seasonal clock before publication of " + chunk.getPos());
+        Set<BlockPos> canopySnow = new HashSet<>(), canopyWebs = new HashSet<>();
         Map<BlockPos, ResourceLocation> unsupportedKept = new HashMap<>();
-        for (Tag value : leaves) {
+        if (reading != null) for (Tag value : data.getList("leaves", Tag.TAG_COMPOUND)) {
             CompoundTag item = (CompoundTag) value;
-            if (!item.hasUUID("generation")) continue;
-            UUID generation = item.getUUID("generation");
+            if (!eligiblePending(item)) continue;
             ResourceLocation species = ResourceLocation.tryParse(item.getString("species"));
-            if (species == null || ledger.removedGeneration(generation)) continue;
-            BlockPos root = BlockPos.of(item.getLong("root"));
             SpeciesProfile profile = SeasonalCatalogue.profile(species);
-            if (profile == null) {
-                if (!item.getBoolean("header") && item.getInt("status") == 0) {
-                    item.putInt("status", 2); changed = true;
-                }
-                continue;
-            }
-            boolean tropical = profile.habit() == SpeciesProfile.Habit.TROPICAL && item.getBoolean("tropical");
-            double phase = tropical ? SeasonClock.tropical(reading, ledger.cycle()).phase() : reading.phase();
-            long cycle = tropical ? SeasonClock.tropical(reading, ledger.cycle()).cycle() : ledger.cycle();
-            boolean initialize = SpringBirthSchedule.shouldInitialize(profile.habit(),
-                    profile.habit() != SpeciesProfile.Habit.TROPICAL || tropical,
-                    phase, profile.leafOutStart(), profile.leafOutDuration(),
-                    profile.shedStart(), profile.shedEnd());
-            SeasonalLedger.Tree known = ledger.find(root);
-            if (known != null && (!known.incarnation.equals(generation) || !known.species.equals(species))) continue;
-            // Load is posted before this FULL future completes. hasChunkAt/getBlockState
-            // can recursively await that future (or a neighbor's), deadlocking publication.
-            var rootChunkPos = new net.minecraft.world.level.ChunkPos(root);
-            LevelChunk publishedRoot = publishedChunk(level, rootChunkPos.x, rootChunkPos.z);
-            LevelChunk rootView = chunk.getPos().equals(rootChunkPos) ? chunk : publishedRoot;
-            if (rootView != null) {
-                BlockState rootState = rootView.getBlockState(root);
-                if (!(rootState.getBlock() instanceof com.ferreusveritas.dynamictrees.block.rooty.RootyBlock rootBlock)) {
-                    ledger.tombstoneGeneration(generation); continue;
-                }
-                // Native species resolution reads through LevelAccessor. Only invoke it
-                // for published root/trunk chunks; the immutable generation receipt is
-                // already authoritative when a crown's root is not yet available.
-                if (publishedRoot != null) {
-                    BlockPos trunk = root.relative(rootBlock.getTrunkDirection(level, root));
-                    if (publishedChunk(level, trunk.getX() >> 4, trunk.getZ() >> 4) != null) {
-                        Species live = rootBlock.getSpecies(rootState, level, root);
-                        if (live == null || !species.equals(live.getRegistryName())) {
-                            ledger.tombstoneGeneration(generation); continue;
-                        }
-                    }
-                }
-            }
-            if (item.getBoolean("header")) {
-                ledger.admitGenerated(root, species, generation);
-                continue;
-            }
-            int status = item.getInt("status");
-            if (status == 2) continue;
+            double phase = profile.habit() == SpeciesProfile.Habit.TROPICAL
+                    ? SeasonClock.tropical(reading, 0).phase() : reading.phase();
+            if (!SpringBirthSchedule.shouldInitialize(profile.habit(), true, phase, profile.leafOutStart(),
+                    profile.leafOutDuration(), profile.shedStart(), profile.shedEnd())) continue;
             BlockPos pos = BlockPos.of(item.getLong("pos"));
-            BlockState expected = decode(item.getCompound("state"));
-            BlockState support = decode(item.getCompound("supportState"));
-            Species nativeSpecies = Species.REGISTRY.getOptional(species).orElse(null);
-            if (!(expected != null && expected.getBlock() instanceof DynamicLeavesBlock dynamicLeaves)
-                    || support == null || nativeSpecies == null || !nativeSpecies.isValidLeafBlock(dynamicLeaves)) continue;
             BlockState actual = chunk.getBlockState(pos);
-            boolean restorable = item.getBoolean("restorable");
-            SeasonalLedger.Tree tree = restorable ? ledger.admitGenerated(root, species, generation) : null;
-            if (restorable && tree == null) continue;
-            SeasonalLedger.Ticket previous = restorable ? tree.tickets.get(pos.asLong()) : null;
-            if (status == 1) {
-                // Marker is the durable generation receipt. Reproject only an actually absent leaf,
-                // never a pruned or deliberately broken restored leaf.
-                if (previous != null) {
-                    if (previous.consumed) { item.putInt("status", 2); changed = true; }
-                } else if (actual.isAir()) {
-                    ledger.freezeTiming(tree, cycle, profile, tropical);
-                    ledger.record(tree, pos, BlockPos.of(item.getLong("support")), expected, support,
-                            item.getLong("targetCycle"), item.getDouble("deadline"));
-                } else { item.putInt("status", 2); changed = true; }
-                continue;
-            }
-            if (!initialize || actual != expected) {
-                item.putInt("status", 2); changed = true; continue;
-            }
-            long targetCycle = phase >= profile.shedStart() ? cycle + 1 : cycle;
+            if (!(actual.getBlock() instanceof DynamicLeavesBlock leaves)
+                    || !matchesGeneratedLeaf(actual, decode(item.getCompound("state")))
+                    || !Species.REGISTRY.getOptional(species).map(s -> s.isValidLeafBlock(leaves)).orElse(false)) continue;
             int rank = item.getInt("rank"), count = item.getInt("count");
-            double restoreHash = SeasonClock.fraction(generation.getLeastSignificantBits(), pos.asLong(), targetCycle);
-            double deadline = SpringBirthSchedule.rankedDeadline(profile.leafOutStart(),
-                    profile.leafOutDuration(), count - 1 - rank, count, restoreHash);
-            double shedHash = SeasonClock.fraction(generation.getMostSignificantBits(), pos.asLong(), cycle);
-            double shedDeadline = SpringBirthSchedule.rankedDeadline(profile.shedStart(),
-                    profile.shedEnd() - profile.shedStart(), rank, count, shedHash);
-            if (!SpringBirthSchedule.initialLeafAbsent(phase, deadline, shedDeadline)) {
-                // Unsupported leaves have no restoration authority. Only remove one
-                // if the finished seasonal filtering leaves it completely isolated.
-                if (!restorable) unsupportedKept.put(pos, species);
-                item.putInt("status", 2); changed = true; continue;
-            }
-            if (!restorable) {
-                // A genuine new native leaf without a root-owned path is still season-filtered,
-                // but must never mint a restoration ticket through somebody else's canopy.
-                if (!removeBeforePublication(level, chunk, pos, species, canopySnow, canopyWebs))
-                    throw new IllegalStateException("Could not initialize unsupported generated leaf before chunk publication: " + pos);
-                item.putInt("status", 2); changed = true;
+            double jitter = SeasonClock.fraction(item.getLong("root"), pos.asLong(), 0);
+            double restore = SpringBirthSchedule.rankedDeadline(profile.leafOutStart(), profile.leafOutDuration(),
+                    count - 1 - rank, count, jitter);
+            double shed = SpringBirthSchedule.rankedDeadline(profile.shedStart(), profile.shedEnd() - profile.shedStart(),
+                    rank, count, jitter);
+            if (!SpringBirthSchedule.initialLeafAbsent(phase, restore, shed)) {
+                if (!item.getBoolean("restorable")) unsupportedKept.put(pos, species);
                 continue;
             }
-            if (previous != null) {
-                item.putInt("status", previous.consumed ? 2 : 1); changed = true; continue;
-            }
-            ledger.freezeTiming(tree, cycle, profile, tropical);
-            BlockPos supportPos = BlockPos.of(item.getLong("support"));
             if (!removeBeforePublication(level, chunk, pos, species, canopySnow, canopyWebs))
-                throw new IllegalStateException("Could not initialize generated leaf before chunk publication: " + pos);
-            ledger.record(tree, pos, supportPos, actual, support, targetCycle, deadline);
-            item.putInt("status", 1); item.putLong("targetCycle", targetCycle);
-            item.putDouble("deadline", deadline); changed = true;
+                throw new IllegalStateException("Could not initialize generated leaf at " + pos);
         }
-        // Do not leave an unsupported native edge leaf floating after its neighbors
-        // were season-filtered. These terminal cells never acquire a repair ticket.
         for (var entry : unsupportedKept.entrySet()) {
             BlockPos pos = entry.getKey();
             if (isolatedWithinChunk(chunk, pos)
                     && !removeBeforePublication(level, chunk, pos, entry.getValue(), canopySnow, canopyWebs))
                 throw new IllegalStateException("Could not clear isolated generated leaf: " + pos);
         }
-        // SnowAndFreeze runs after FEATURES, while the native canopy is still present.
-        // Move only snow actually supported by leaves removed in this admission.
         settleCanopySnow(level, chunk, canopySnow);
         clearUnsupportedCanopyWebs(level, chunk, canopyWebs);
-        if (changed) replace(chunk, data);
+        replace(chunk, new CompoundTag());
     }
+    /** During FEATURES an adjacent JoCode can rehydrate an earlier canopy. Only
+     * distance may differ on the exact, still-unpublished native leaf receipt. */
+    static boolean matchesGeneratedLeaf(BlockState actual, BlockState intended) {
+        if (actual == intended) return true;
+        return intended != null && actual.getBlock() instanceof DynamicLeavesBlock
+                && actual.is(intended.getBlock()) && !actual.getValue(LeavesBlock.PERSISTENT)
+                && !actual.getValue(LeavesBlock.WATERLOGGED)
+                && actual.setValue(LeavesBlock.DISTANCE, intended.getValue(LeavesBlock.DISTANCE)) == intended;
+    }
+
     static LevelChunk publishedChunk(ServerLevel level, BlockPos pos) {
         return publishedChunk(level, pos.getX() >> 4, pos.getZ() >> 4);
     }
@@ -624,80 +528,6 @@ public final class GenerationCanopyData {
             if (eligiblePending((CompoundTag) value)) return true;
         return false;
     }
-    private static int retireExcludedPending(CompoundTag data) {
-        int retired = 0;
-        for (Tag value : data.getList("leaves", Tag.TAG_COMPOUND)) {
-            CompoundTag item = (CompoundTag) value;
-            if (!item.getBoolean("header") && item.getInt("status") == 0 && !eligiblePending(item)) {
-                item.putInt("status", 2);
-                retired++;
-            }
-        }
-        return retired;
-    }
-    /** One-shot transition for an explicitly disabled/nonseasonal dimension. */
-    static int retirePending(CompoundTag data) {
-        if (!data.contains("leaves", Tag.TAG_LIST)) return 0;
-        int retired = 0;
-        for (Tag value : data.getList("leaves", Tag.TAG_COMPOUND)) {
-            CompoundTag item = (CompoundTag) value;
-            if (!item.getBoolean("header") && item.getInt("status") == 0) {
-                item.putInt("status", 2);
-                retired++;
-            }
-        }
-        return retired;
-    }
-    /** Header epochs survive without a ledger Tree: removing that root must invalidate them too. */
-    static Set<UUID> rootGenerations(CompoundTag data, BlockPos root) {
-        Set<UUID> result = new java.util.HashSet<>();
-        if (!data.contains("leaves", Tag.TAG_LIST)) return result;
-        for (Tag value : data.getList("leaves", Tag.TAG_COMPOUND)) {
-            CompoundTag item = (CompoundTag) value;
-            if (item.getBoolean("header") && item.getLong("root") == root.asLong()
-                    && item.hasUUID("generation")) result.add(item.getUUID("generation"));
-        }
-        return result;
-    }
-    public static void invalidateRootHeader(ServerLevel level, BlockPos root, SeasonalLedger ledger) {
-        LevelChunk chunk = level.getChunkSource().getChunkNow(root.getX() >> 4, root.getZ() >> 4);
-        if (chunk == null) return;
-        CompoundTag data = snapshot(chunk);
-        if (!validatePayload(data, chunk.getPos(),
-                chunk.getMinBuildHeight(), chunk.getMaxBuildHeight())) return;
-        for (UUID generation : rootGenerations(data, root)) ledger.tombstoneGeneration(generation);
-    }
-    /** One restore pass: keep ticket outcomes immediate, but copy receipts only once per chunk per direction. */
-    static final class ResolutionBatch {
-        private final Map<ChunkPos, Set<Long>> byChunk = new HashMap<>();
-
-        void add(BlockPos pos) {
-            byChunk.computeIfAbsent(new ChunkPos(pos), ignored -> new HashSet<>()).add(pos.asLong());
-        }
-
-        void flush(ServerLevel level) {
-            for (var entry : byChunk.entrySet()) {
-                ChunkPos pos = entry.getKey();
-                LevelChunk chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
-                if (chunk == null) continue;
-                CompoundTag data = snapshot(chunk);
-                if (!data.isEmpty() && validatePayload(data, pos, chunk.getMinBuildHeight(), chunk.getMaxBuildHeight())
-                        && closeResolved(data, entry.getValue())) replace(chunk, data);
-            }
-        }
-    }
-
-    static boolean closeResolved(CompoundTag data, Set<Long> resolved) {
-        boolean changed = false;
-        for (Tag value : data.getList("leaves", Tag.TAG_COMPOUND)) {
-            CompoundTag item = (CompoundTag) value;
-            if (item.getBoolean("header") || item.getInt("status") != 1
-                    || !resolved.contains(item.getLong("pos"))) continue;
-            item.putInt("status", 2);
-            changed = true;
-        }
-        return changed;
-    }
     @SubscribeEvent public static void onSave(ChunkDataEvent.Save event) {
         CompoundTag data = snapshot(event.getChunk());
         if (data.isEmpty()) event.getData().remove(KEY);
@@ -708,7 +538,7 @@ public final class GenerationCanopyData {
         CompoundTag data = event.getData().getCompound(KEY);
         if (!validatePayload(data, event.getChunk().getPos(),
                 event.getChunk().getMinBuildHeight(), event.getChunk().getMaxBuildHeight())) return;
-        replace(event.getChunk(), data);
+        CARRIERS.put(event.getChunk(), data.copy());
         if (event.getChunk() instanceof ImposterProtoChunk imposter)
             transfer(imposter, imposter.getWrapped());
     }

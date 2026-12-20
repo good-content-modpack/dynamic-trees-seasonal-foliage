@@ -1,7 +1,6 @@
 package com.bettercontent.seasonaltrees.gametest;
 
 import com.bettercontent.seasonaltrees.BetterSeasonalTrees;
-import com.bettercontent.seasonaltrees.runtime.SeasonalLedger;
 import com.bettercontent.seasonaltrees.runtime.SeasonalRuntime;
 import com.ferreusveritas.dynamictrees.block.branch.BranchBlock;
 import com.ferreusveritas.dynamictrees.block.leaves.DynamicLeavesBlock;
@@ -57,8 +56,6 @@ public final class SeasonalSafetyGameTests {
         BlockPos[] stonePos = new BlockPos[1];
         BlockPos[] waterPos = new BlockPos[1];
         BlockPos[] cutBranch = new BlockPos[1];
-        BlockPos[] orphanLeaf = new BlockPos[1];
-        UUID[] oldIncarnation = new UUID[1];
 
         h.runAtTickTime(1, () -> {
             setPhase(level, 4.0);
@@ -99,13 +96,10 @@ public final class SeasonalSafetyGameTests {
             h.assertTrue(level.destroyBlock(prunedLeaf[0], false), "Pre-shed pruning failed");
             for (BlockPos root : roots) {
                 h.assertTrue(SeasonalRuntime.ensureTracked(level, root), "Native root not tracked at " + root);
-                SeasonalLedger.Tree tree = SeasonalLedger.get(level).find(root);
-                h.assertTrue(tree == null || tree.tickets.isEmpty(), "Pre-shed capture made a ticket");
             }
             setPhase(level, 9.1);
         });
         h.runAtTickTime(800, () -> {
-            SeasonalLedger ledger = SeasonalLedger.get(level);
             for (int index = 0; index < roots.size(); index++) {
                 BlockPos root = roots.get(index);
                 h.assertTrue(level.hasChunkAt(root), "Winter root chunk unloaded at " + root);
@@ -118,104 +112,47 @@ public final class SeasonalSafetyGameTests {
                 BlockState trunkState = level.getBlockState(trunk);
                 h.assertTrue(trunkState.getBlock() instanceof BranchBlock,
                     "Winter native trunk missing at " + trunk + ": " + trunkState);
-                SeasonalLedger.Tree tree = ledger.find(root);
-                h.assertTrue(tree != null, "Winter root record missing at " + root);
                 h.assertTrue(findLeaves(level, root).isEmpty(), "Winter canopy still has leaves at " + root);
-                int expected = summerLeaves.get(index).size() - (index == PRUNED ? 1 : 0);
-                h.assertTrue(tree.tickets.size() == expected,
-                    "Winter ticket count differs from qualified summer foliage at " + root
-                    + ": " + tree.tickets.size() + " != " + expected);
-                h.assertTrue(tree.tickets.values().stream().noneMatch(ticket -> ticket.consumed),
-                    "Winter ticket was consumed early at " + root);
             }
-            h.assertTrue(!ledger.find(roots.get(PRUNED)).tickets.containsKey(prunedLeaf[0].asLong()),
-                "Pre-shed pruned leaf acquired a seasonal ticket");
-
-            SeasonalLedger.Tree stoneTree = ledger.find(roots.get(STONE));
-            SeasonalLedger.Tree waterTree = ledger.find(roots.get(FLUID));
-            stonePos[0] = directBranchTicket(level, stoneTree).pos;
-            waterPos[0] = directBranchTicket(level, waterTree).pos;
+            stonePos[0] = direct(level, summerLeaves.get(STONE));
+            waterPos[0] = direct(level, summerLeaves.get(FLUID));
             h.assertTrue(level.setBlock(stonePos[0], Blocks.STONE.defaultBlockState(), 3),
                 "Stone obstruction placement failed");
             h.assertTrue(level.setBlock(waterPos[0], Blocks.WATER.defaultBlockState(), 3),
                 "Fluid obstruction placement failed");
 
             BlockPos replacement = roots.get(REPLACED_ROOT);
-            SeasonalLedger.Tree oldTree = ledger.find(replacement);
-            oldIncarnation[0] = oldTree.incarnation;
             BlockState originalRoot = level.getBlockState(replacement);
             h.assertTrue(originalRoot.getBlock() instanceof RootyBlock, "Native root absent before replacement");
             h.assertTrue(level.setBlock(replacement, Blocks.AIR.defaultBlockState(), 3),
                 "Root-to-air replacement failed");
-            h.assertTrue(ledger.find(replacement) == null,
-                "Root removal hook retained the old incarnation/tickets");
+            h.assertTrue(!SeasonalRuntime.inspectSnapshot(level, replacement).tracked(), "Removed root retained");
             h.assertTrue(level.setBlock(replacement, originalRoot, 3), "Same-root replacement failed");
             h.assertTrue(SeasonalRuntime.ensureTracked(level, replacement), "Replacement root not tracked");
 
-            SeasonalLedger.Tree branchTree = ledger.find(roots.get(REMOVED_BRANCH));
-            SeasonalLedger.Ticket dependent = branchRemovalTicket(level, branchTree);
-            cutBranch[0] = dependent.support;
-            orphanLeaf[0] = dependent.pos;
+            cutBranch[0] = findBranches(level, roots.get(REMOVED_BRANCH)).keySet().stream()
+                    .max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
             BlockState originalBranch = level.getBlockState(cutBranch[0]);
             h.assertTrue(originalBranch.getBlock() instanceof BranchBlock,
                 "Dependent native branch absent before cut");
             h.assertTrue(level.setBlock(cutBranch[0], Blocks.AIR.defaultBlockState(), 2),
                 "True branch removal failed");
             h.assertTrue(level.getBlockState(cutBranch[0]).isAir(), "Cut branch remained present");
-            h.assertTrue(branchTree.prunedBranchesView().getOrDefault(cutBranch[0].asLong(), Long.MIN_VALUE)
-                    >= dependent.targetCycle,
-                "Branch removal did not tombstone the dependent restoration cycle");
-            h.assertTrue(level.setBlock(cutBranch[0], originalBranch, 2),
-                "Same native branch replacement failed");
-            h.assertTrue(level.getBlockState(cutBranch[0]).equals(originalBranch),
-                "Same native branch state was not restored");
             setPhase(level, 0.4);
         });
         h.runAtTickTime(1700, () -> {
-            SeasonalLedger ledger = SeasonalLedger.get(level);
-            SeasonalLedger.Tree prunedTree = ledger.find(roots.get(PRUNED));
-            h.assertTrue(prunedTree != null && !prunedTree.tickets.containsKey(prunedLeaf[0].asLong()),
-                "Pre-shed pruning was repaired from absence");
-            restoredLeaf[0] = prunedTree.tickets.values().stream()
-                    .filter(ticket -> ticket.outcome == SeasonalLedger.Outcome.RESTORED)
-                    .map(ticket -> ticket.pos).findFirst().orElseThrow();
-            int ticketCount = prunedTree.tickets.size();
+            for (int i=0;i<roots.size();i++)
+                h.assertTrue(findLeaves(level, roots.get(i)).size() > 0, "Living canopy did not recover " + i);
+            h.assertTrue(level.getBlockState(stonePos[0]).is(Blocks.STONE), "Stone overwritten");
+            h.assertTrue(level.getBlockState(waterPos[0]).getFluidState().isSource(), "Water overwritten");
+            h.assertTrue(!(level.getBlockState(cutBranch[0]).getBlock() instanceof BranchBlock), "Pruned wood grew back");
+            restoredLeaf[0] = direct(level, findLeaves(level, roots.get(PRUNED)));
             h.assertTrue(level.destroyBlock(restoredLeaf[0], false), "Restored leaf break failed");
-            h.assertTrue(prunedTree.tickets.size() == ticketCount &&
-                    prunedTree.tickets.get(restoredLeaf[0].asLong()).consumed,
-                "Breaking a restored leaf re-opened its one-use ticket");
-
-            SeasonalLedger.Ticket stoneTicket = ledger.find(roots.get(STONE)).tickets.get(stonePos[0].asLong());
-            SeasonalLedger.Ticket waterTicket = ledger.find(roots.get(FLUID)).tickets.get(waterPos[0].asLong());
-            h.assertTrue(level.getBlockState(stonePos[0]).is(Blocks.STONE)
-                    && stoneTicket.consumed && stoneTicket.outcome == SeasonalLedger.Outcome.OBSTRUCTED,
-                "Stone obstruction was overwritten or not resolved as obstructed");
-            h.assertTrue(level.getBlockState(waterPos[0]).getFluidState().isSource()
-                    && waterTicket.consumed && waterTicket.outcome == SeasonalLedger.Outcome.OBSTRUCTED,
-                "Fluid obstruction was overwritten or not resolved as obstructed");
-
-            SeasonalLedger.Tree replacement = ledger.find(roots.get(REPLACED_ROOT));
-            h.assertTrue(replacement != null && !replacement.incarnation.equals(oldIncarnation[0])
-                    && replacement.tickets.isEmpty(),
-                "Root-to-air-to-same-root reused an old incarnation or its historical tickets");
-            SeasonalLedger.Ticket orphan = ledger.find(roots.get(REMOVED_BRANCH))
-                    .tickets.get(orphanLeaf[0].asLong());
-            h.assertTrue(ledger.find(roots.get(REMOVED_BRANCH)).prunedBranchesView()
-                    .getOrDefault(cutBranch[0].asLong(), Long.MIN_VALUE) >= orphan.targetCycle,
-                "Branch tombstone did not survive same-block replacement");
-            h.assertTrue(level.getBlockState(cutBranch[0]).getBlock() instanceof BranchBlock,
-                "Same native branch disappeared before dependent-ticket proof");
-            h.assertTrue(orphan.consumed && orphan.outcome == SeasonalLedger.Outcome.UNSUPPORTED,
-                "Cut-branch dependent ticket was not invalidated: " + orphan.outcome);
-            h.assertTrue(level.getBlockState(orphanLeaf[0]).isAir(),
-                "Cut-branch dependent foliage was resurrected");
+            setPhase(level, 0.5);
+            h.assertTrue(SeasonalRuntime.ensureTracked(level, roots.get(PRUNED)), "Living root not admitted for reconciliation");
         });
         h.runAtTickTime(1900, () -> {
-            SeasonalLedger.Tree tree = SeasonalLedger.get(level).find(roots.get(PRUNED));
-            h.assertTrue(tree != null && tree.tickets.get(restoredLeaf[0].asLong()).consumed,
-                "Broken restored leaf became pending again");
-            h.assertTrue(SeasonalRuntime.inspectSnapshot(level, roots.get(PRUNED)).pending() == 0,
-                "Restored-leaf break created a new spring restoration opportunity");
+            h.assertTrue(level.getBlockState(restoredLeaf[0]).getBlock() instanceof DynamicLeavesBlock, "Living twig failed to replace picked leaf");
             setPhase(level, 4.0);
             // The disposable fixture owns only tickets it added. GameTest's own
             // forced chunks (and any pre-existing tickets) are left untouched.
@@ -230,20 +167,11 @@ public final class SeasonalSafetyGameTests {
         });
     }
 
-    private static SeasonalLedger.Ticket directBranchTicket(ServerLevel level, SeasonalLedger.Tree tree) {
-        return tree.tickets.values().stream()
-                .filter(ticket -> level.getBlockState(ticket.support).getBlock() instanceof BranchBlock)
-                .findFirst().orElseThrow(() -> new AssertionError("No branch-supported native ticket"));
+    private static BlockPos direct(ServerLevel level, Map<BlockPos, BlockState> leaves) {
+        return leaves.keySet().stream().filter(p -> java.util.Arrays.stream(Direction.values())
+                .anyMatch(d -> level.getBlockState(p.relative(d)).getBlock() instanceof BranchBlock))
+                .max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
     }
-
-    private static SeasonalLedger.Ticket branchRemovalTicket(ServerLevel level, SeasonalLedger.Tree tree) {
-        return tree.tickets.values().stream()
-                .filter(ticket -> level.getBlockState(ticket.support).getBlock() instanceof BranchBlock
-                        && ticket.support.getY() > tree.root.getY() + 2)
-                .max(Comparator.comparingInt(ticket -> ticket.support.getY()))
-                .orElseThrow(() -> new AssertionError("No distal branch-supported native ticket"));
-    }
-
     private static void setPhase(ServerLevel level, double phase) {
         var data = SeasonHandler.getSeasonSavedData(level);
         int duration = SeasonHelper.getSeasonState(level).getSubSeasonDuration();

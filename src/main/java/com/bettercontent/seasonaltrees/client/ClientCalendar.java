@@ -1,8 +1,12 @@
 package com.bettercontent.seasonaltrees.client;
 
+import com.bettercontent.seasonaltrees.scheduler.ArchwoodCalendar;
+
 import com.bettercontent.seasonaltrees.network.SeasonalNetwork.VisualProfile;
 import com.bettercontent.seasonaltrees.network.SeasonalNetwork.VisualProfilesPacket;
-import com.bettercontent.seasonaltrees.network.SeasonalNetwork.ManagedVisual;
+import com.bettercontent.seasonaltrees.catalogue.SpeciesProfile.Habit;
+import com.ferreusveritas.dynamictrees.tree.species.Species;
+import sereneseasons.api.season.SeasonHelper;
 import com.ferreusveritas.dynamictrees.block.branch.BasicBranchBlock;
 import com.ferreusveritas.dynamictrees.block.leaves.DynamicLeavesBlock;
 import net.minecraft.client.Minecraft;
@@ -18,7 +22,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.HashMap;
-import java.util.Iterator;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +31,9 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.HashSet;
 
-/** Client copy of server-published profiles and complete per-position visual ownership snapshots. */
+/** Cosmetic only. The calendar and species catalogue are the only server inputs. */
 @Mod.EventBusSubscriber(modid = "better_seasonal_trees", bus = Mod.EventBusSubscriber.Bus.FORGE,
         value = Dist.CLIENT)
 public final class ClientCalendar {
@@ -39,16 +43,15 @@ public final class ClientCalendar {
     private static volatile boolean enabled;
     private static volatile long profileRevision = -1;
     private static volatile Map<ResourceLocation, VisualProfile> visualProfiles = Map.of();
-    private static final Map<Long, Map<Long, ManagedVisual>> OWNED_VISUALS = new ConcurrentHashMap<>();
-    private static final Set<Long> COMPLETE_VISUAL_CHUNKS = ConcurrentHashMap.newKeySet();
-    private static final Map<Long, List<Long>> BLOOM_BRANCH_CANDIDATES = new ConcurrentHashMap<>();
-    private static final Set<Long> PENDING_CHUNKS = new LinkedHashSet<>();
+    private static volatile Map<Block, VisualProfile> visuals = Map.of();
+    private static Set<Block> changed = Set.of();
     private static final Deque<DirtySection> SECTION_REFRESHES = new ArrayDeque<>();
     private static volatile ResourceLocation calendarDimension;
     private static ClientLevel lastLevel;
     private static int refreshIndex = -1;
     private static int refreshCenterX, refreshCenterZ, refreshRadius;
     private static ClientLevel refreshLevel;
+    private static double refreshFromPhase = Double.NaN;
 
     private ClientCalendar() {}
 
@@ -58,83 +61,72 @@ public final class ClientCalendar {
     public static Map<ResourceLocation, VisualProfile> visualProfiles() { return visualProfiles; }
     public static VisualProfile visualProfile(ResourceLocation species) { return visualProfiles.get(species); }
 
-    public static ManagedVisual visualAt(BlockPos pos, String kind) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (!enabled || minecraft.level == null || calendarDimension == null
-                || !minecraft.level.dimension().location().equals(calendarDimension)) return null;
-        long chunk = ChunkPos.asLong(pos.getX() >> 4, pos.getZ() >> 4);
-        if (!COMPLETE_VISUAL_CHUNKS.contains(chunk)) return null;
-        ManagedVisual visual = OWNED_VISUALS.getOrDefault(chunk, Map.of()).get(pos.asLong());
-        if (visual == null || !visual.kind().equals(kind)
-                || !minecraft.level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) return null;
-        var species = com.ferreusveritas.dynamictrees.tree.species.Species.REGISTRY.getOptional(visual.speciesId());
-        if (species.isEmpty()) return null;
-        Block actual = minecraft.level.getBlockState(pos).getBlock();
-        if (kind.equals("LEAF")) {
-            return actual instanceof DynamicLeavesBlock dynamicLeaves
-                    && species.get().isValidLeafBlock(dynamicLeaves) ? visual : null;
-        }
-        if (kind.equals("BRANCH")) {
-            return species.get().getFamily().getBranch().orElse(null) == actual ? visual : null;
-        }
-        return null;
+    public static VisualProfile visualAt(BlockPos pos, BlockState state) {
+        if (!enabled) return null;
+        VisualProfile profile = visuals.get(state.getBlock());
+        if (profile == null) return null;
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.dimension().location().equals(calendarDimension)) return null;
+        if (profile.habit() == Habit.TROPICAL && (!level.hasChunkAt(pos)
+                || !SeasonHelper.usesTropicalSeasons(level.getBiome(pos)))) return null;
+        return profile;
     }
 
-    public static VisualStage visualStage(ManagedVisual visual) {
+    public static VisualStage visualStage(ResourceLocation id) { return visualStage(visualProfiles.get(id)); }
+    public static boolean ownsBranch(BlockPos pos) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.hasChunkAt(pos)) return false;
+        BlockState state = level.getBlockState(pos);
+        return state.getBlock() instanceof BasicBranchBlock && visualAt(pos, state) != null;
+    }
+    public static VisualStage visualStage(VisualProfile visual) {
         return visualStage(visual, phase, enabled);
     }
 
-    private static VisualStage visualStage(ManagedVisual visual, double rawPhase, boolean calendarEnabled) {
+    private static VisualStage visualStage(VisualProfile visual, double rawPhase, boolean calendarEnabled) {
         if (visual == null || !calendarEnabled) return VisualStage.ORIGINAL;
         ClientVisualDefinitions.Definition definition = ClientVisualDefinitions.current().get(visual.bloomVisual());
         if (definition == null) return VisualStage.ORIGINAL;
-        double atPhase = visual.habit().equals("TROPICAL")
+        double atPhase = visual.habit() == Habit.TROPICAL
                 ? (rawPhase >= 9.0 ? rawPhase - 9.0 : rawPhase + 3.0) : rawPhase;
+        double bloomPhase = ArchwoodCalendar.bloomPhase(visual.bloomVisual(), atPhase);
         if (!visual.bloomVisual().equals("none") && visual.bloomEnd() > visual.bloomStart()
-                && atPhase >= visual.bloomStart() && atPhase < visual.bloomEnd()) {
-            double progress = (atPhase - visual.bloomStart()) / (visual.bloomEnd() - visual.bloomStart());
+                && bloomPhase >= visual.bloomStart() && bloomPhase < visual.bloomEnd()) {
+            double progress = (bloomPhase - visual.bloomStart()) / (visual.bloomEnd() - visual.bloomStart());
             return progress < definition.bloomSparseUntil() || progress >= definition.bloomFullUntil()
                     ? VisualStage.SPARSE_BLOOM : VisualStage.FULL_BLOOM;
         }
-        if (visual.habit().equals("TEMPERATE")
+        if (ArchwoodCalendar.seasonalShade(visual.bloomVisual(), atPhase)) return VisualStage.AUTUMN;
+        if (visual.habit() == Habit.TEMPERATE
                 && visual.shedEnd() > visual.shedStart()
                 && atPhase >= visual.shedStart() && atPhase < visual.shedEnd()) return VisualStage.AUTUMN;
         return VisualStage.GREEN;
     }
 
-    public static void replaceManagedVisuals(ResourceLocation dimension, long chunkKey,
-                                             List<ManagedVisual> positions, boolean complete) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || !minecraft.level.dimension().location().equals(dimension)
-                || !dimension.equals(calendarDimension)) return;
-        if (!enabled || !complete) {
-            OWNED_VISUALS.remove(chunkKey);
-            COMPLETE_VISUAL_CHUNKS.remove(chunkKey);
-            BLOOM_BRANCH_CANDIDATES.remove(chunkKey);
-        } else {
-            Map<Long, ManagedVisual> next = new HashMap<>();
-            for (ManagedVisual visual : positions) {
-                if (next.putIfAbsent(visual.position(), visual) != null) {
-                    OWNED_VISUALS.remove(chunkKey);
-                    COMPLETE_VISUAL_CHUNKS.remove(chunkKey);
-                    PENDING_CHUNKS.add(chunkKey);
-                    return;
-                }
-            }
-            OWNED_VISUALS.put(chunkKey, Map.copyOf(next));
-            COMPLETE_VISUAL_CHUNKS.add(chunkKey);
-            BLOOM_BRANCH_CANDIDATES.put(chunkKey, positions.stream()
-                    .filter(visual -> visual.kind().equals("BRANCH"))
-                    .map(ManagedVisual::position).toList());
-        }
-        PENDING_CHUNKS.add(chunkKey);
+    // Shared native blocks have no species identity in a baked model. Prefer the
+    // family's canonical species, otherwise use stable catalogue order.
+    private static void rebuildVisuals() {
+        Map<Block, VisualProfile> next = new HashMap<>();
+        var profiles = new ArrayList<>(visualProfiles.values());
+        profiles.sort(java.util.Comparator.comparing(VisualProfile::speciesId));
+        for (var profile : profiles) Species.REGISTRY.getOptional(profile.speciesId()).ifPresent(species -> {
+            species.getLeavesBlock().ifPresent(block -> put(next, block, profile));
+            species.getFamily().getBranch().ifPresent(block -> put(next, block, profile));
+        });
+        visuals = Map.copyOf(next);
     }
-
+    private static void put(Map<Block, VisualProfile> next, Block block, VisualProfile profile) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+        String path = profile.speciesId().getPath();
+        if (id.getPath().equals(path + "_branch") || id.getPath().equals(path + "_leaves")) next.put(block, profile);
+        else next.putIfAbsent(block, profile);
+    }
     public static boolean suppressNativeCherryParticles(BlockPos pos) {
-        ManagedVisual visual = visualAt(pos, "LEAF");
-        return visual != null && visual.speciesId().equals(new ResourceLocation("dynamictrees", "cherry"));
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null || !level.hasChunkAt(pos)) return false;
+        var visual = visualAt(pos, level.getBlockState(pos));
+        return visual != null && visual.speciesId().toString().equals("dynamictrees:cherry");
     }
-
     /** Schedules a caller-bounded set of section rebakes, shared by the isolated visual fixture only. */
     public static int scheduleBoundedSectionRefresh(ClientLevel level, Collection<Long> chunks,
                                                     int minY, int maxY, int maxChunks) {
@@ -173,7 +165,7 @@ public final class ClientCalendar {
         boolean changed = !next.equals(visualProfiles);
         visualProfiles = Map.copyOf(next);
         profileRevision = packet.revision();
-        if (changed) requestRefresh();
+        if (changed) { rebuildVisuals(); requestRefresh(); }
     }
 
     public static void visualDefinitionsReloaded(Map<String, ClientVisualDefinitions.Definition> definitions) {
@@ -210,149 +202,87 @@ public final class ClientCalendar {
         boolean previousEnabled = enabled;
         boolean dimensionChanged = !packet.dimension().equals(previousDimension);
         if (dimensionChanged || !packet.enabled()) {
-            OWNED_VISUALS.clear();
-            COMPLETE_VISUAL_CHUNKS.clear();
-            BLOOM_BRANCH_CANDIDATES.clear();
-            PENDING_CHUNKS.clear();
-            if (dimensionChanged) SECTION_REFRESHES.clear();
+            SECTION_REFRESHES.clear();
             calendarDimension = packet.dimension();
             PetalParticles.clear();
         }
         phase = packet.enabled() ? packet.phase() : 0;
         enabled = packet.enabled();
-        // Calendar packets arrive at bounded daily/stage intervals; avoid scanning ownership
-        // positions here. Re-bakes are limited to eight chunks per client tick below.
-        boolean stagesChanged = previousEnabled != enabled || dimensionChanged || previousPhase != phase;
-        if (stagesChanged) requestRefresh();
+        if (dimensionChanged || previousEnabled != enabled) requestRefresh();
+        else if (previousPhase != phase) {
+            Set<Block> blocks = new HashSet<>(changed);
+            visuals.forEach((block, profile) -> {
+                if (visualStage(profile, previousPhase, true) != visualStage(profile)) blocks.add(block);
+            });
+            if (!blocks.isEmpty()) schedule(blocks);
+        }
     }
-
-    /** Samples only complete server-owned bloom branches in nearby loaded chunks. */
     public static BlockPos nearbyOwnedBloomBranch(ClientLevel level, BlockPos center, int radius) {
-        if (!enabled) return null;
-        int centerChunkX = center.getX() >> 4, centerChunkZ = center.getZ() >> 4;
-        int chunkRadius = Math.max(0, radius >> 4);
-        long maxDistance = (long) radius * radius;
-        for (int cx = centerChunkX - chunkRadius; cx <= centerChunkX + chunkRadius; cx++) {
-            for (int cz = centerChunkZ - chunkRadius; cz <= centerChunkZ + chunkRadius; cz++) {
-                if (!level.hasChunk(cx, cz)) continue;
-                long key = ChunkPos.asLong(cx, cz);
-                if (!COMPLETE_VISUAL_CHUNKS.contains(key)) continue;
-                List<Long> candidates = BLOOM_BRANCH_CANDIDATES.get(key);
-                if (candidates == null || candidates.isEmpty()) continue;
-                long packed = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
-                ManagedVisual owner = OWNED_VISUALS.getOrDefault(key, Map.of()).get(packed);
-                if (owner == null || (visualStage(owner) != VisualStage.SPARSE_BLOOM
-                        && visualStage(owner) != VisualStage.FULL_BLOOM)) continue;
-                BlockPos pos = BlockPos.of(packed);
-                if (pos.distToCenterSqr(center.getX() + 0.5, center.getY() + 0.5,
-                        center.getZ() + 0.5) > maxDistance) continue;
-                var species = com.ferreusveritas.dynamictrees.tree.species.Species.REGISTRY.getOptional(owner.speciesId());
-                if (species.isEmpty() || species.get().getFamily().getBranch().isEmpty()
-                        || species.get().getFamily().getBranch().get() != level.getBlockState(pos).getBlock()) continue;
-                BlockState state = level.getBlockState(pos);
-                if (!(state.getBlock() instanceof BasicBranchBlock branch) || branch.getRadius(state) > 2) continue;
-                return pos;
-            }
+        var random = ThreadLocalRandom.current();
+        for (int i = 0; i < 96; i++) {
+            var pos = center.offset(random.nextInt(-radius, radius+1), random.nextInt(-4, 18), random.nextInt(-radius, radius+1));
+            if (!level.hasChunkAt(pos) || !pos.closerThan(center, radius)) continue;
+            var state = level.getBlockState(pos);
+            if (!(state.getBlock() instanceof BasicBranchBlock branch) || branch.getRadius(state) > 2) continue;
+            var stage = visualStage(visualAt(pos, state));
+            if (stage == VisualStage.FULL_BLOOM || stage == VisualStage.SPARSE_BLOOM) return pos;
         }
         return null;
     }
-
-    private static void requestChunkRefresh(int chunkX, int chunkZ) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level != null)
-            minecraft.levelRenderer.setBlocksDirty(chunkX << 4, minecraft.level.getMinBuildHeight(), chunkZ << 4,
-                    (chunkX << 4) + 15, minecraft.level.getMaxBuildHeight() - 1, (chunkZ << 4) + 15);
+    private static void requestRefresh() { schedule(null); }
+    private static void schedule(Set<Block> blocks) {
+        var mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) return;
+        if (blocks == null || refreshIndex >= 0 && changed.isEmpty()) changed = Set.of();
+        else changed = Set.copyOf(blocks);
+        refreshLevel = mc.level;
+        refreshCenterX = mc.player.getBlockX() >> 4;
+        refreshCenterZ = mc.player.getBlockZ() >> 4;
+        refreshRadius = mc.options.renderDistance().get() + 1;
+        refreshIndex = 0;
     }
-
-    private static void requestRefresh() {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level != null && minecraft.player != null) {
-            refreshLevel = minecraft.level;
-            refreshCenterX = minecraft.player.getBlockX() >> 4;
-            refreshCenterZ = minecraft.player.getBlockZ() >> 4;
-            refreshRadius = minecraft.options.renderDistance().get() + 1;
-            refreshIndex = 0;
-        }
-    }
-
-    /** Rebuild at most eight loaded chunks per client tick after a visual transition. */
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
+    @SubscribeEvent public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) {
-            refreshIndex = -1;
-            if (lastLevel != null) {
-                phase = 0;
-                enabled = false;
-                profileRevision = -1;
-                visualProfiles = Map.of();
-                calendarDimension = null;
-                OWNED_VISUALS.clear();
-                COMPLETE_VISUAL_CHUNKS.clear();
-                BLOOM_BRANCH_CANDIDATES.clear();
-                PENDING_CHUNKS.clear();
-                SECTION_REFRESHES.clear();
+        Minecraft mc = Minecraft.getInstance();
+        var level = mc.level;
+        if (level != lastLevel) {
+            if (level == null) {
+                enabled = false; phase = 0; profileRevision = -1; calendarDimension = null;
+                visualProfiles = Map.of(); visuals = Map.of();
                 PetalParticles.clear();
-                lastLevel = null;
             }
-            return;
+            if (level != refreshLevel) { refreshLevel = null; refreshIndex = -1; changed = Set.of(); }
+            SECTION_REFRESHES.clear(); lastLevel = level;
         }
-        if (lastLevel != null && lastLevel != minecraft.level
-                && !minecraft.level.dimension().location().equals(calendarDimension)) {
-            phase = 0;
-            enabled = false;
-            OWNED_VISUALS.clear();
-            COMPLETE_VISUAL_CHUNKS.clear();
-            BLOOM_BRANCH_CANDIDATES.clear();
-            PENDING_CHUNKS.clear();
-            SECTION_REFRESHES.clear();
-            PetalParticles.clear();
-            refreshIndex = -1;
-        }
-        lastLevel = minecraft.level;
+        DhSeasonalLeaves.tick(level, calendarDimension, enabled, phase, visualProfiles);
+        if (level == null) return;
         int budget = 8;
         while (budget > 0 && !SECTION_REFRESHES.isEmpty()) {
-            DirtySection request = SECTION_REFRESHES.removeFirst();
-            if (request.level() != minecraft.level) continue;
-            int chunkX = ChunkPos.getX(request.chunkKey()), chunkZ = ChunkPos.getZ(request.chunkKey());
-            if (!request.level().hasChunk(chunkX, chunkZ)) continue;
-            minecraft.levelRenderer.setBlocksDirty(chunkX << 4, request.minY(), chunkZ << 4,
-                    (chunkX << 4) + 15, request.maxY(), (chunkZ << 4) + 15);
+            var request = SECTION_REFRESHES.removeFirst();
+            if (request.level() != level) continue;
+            int x = ChunkPos.getX(request.chunkKey()), z = ChunkPos.getZ(request.chunkKey());
+            if (!level.hasChunk(x,z)) continue;
+            mc.levelRenderer.setBlocksDirty(x<<4, request.minY(), z<<4, (x<<4)+15, request.maxY(), (z<<4)+15);
             budget--;
         }
-        Iterator<Long> pending = PENDING_CHUNKS.iterator();
-        while (pending.hasNext() && budget > 0) {
-            long key = pending.next();
-            pending.remove();
-            requestChunkRefresh(ChunkPos.getX(key), ChunkPos.getZ(key));
-            budget--;
-        }
-        if (refreshIndex < 0) return;
-        if (minecraft.level != refreshLevel) {
-            refreshIndex = -1;
-            return;
-        }
-        ClientLevel level = minecraft.level;
+        if (refreshIndex < 0 || refreshLevel != level) return;
         int width = 2 * refreshRadius + 1;
-        int total = width * width;
-        int scanBudget = 32;
-        while (refreshIndex < total && budget > 0 && scanBudget-- > 0) {
+        for (int checks=0; checks<32 && budget>0 && refreshIndex<width*width; checks++, refreshIndex++) {
             int x = refreshCenterX + refreshIndex % width - refreshRadius;
             int z = refreshCenterZ + refreshIndex / width - refreshRadius;
-            refreshIndex++;
-            if (!level.hasChunk(x, z)) continue;
-            levelRenderer(minecraft, level, x, z);
+            var chunk = level.getChunkSource().getChunkNow(x,z);
+            if (chunk == null) continue;
             budget--;
+            var sections = chunk.getSections();
+            for (int i=0;i<sections.length;i++) {
+                if (!sections[i].getStates().maybeHas(state -> changed.isEmpty()
+                        ? state.getBlock() instanceof DynamicLeavesBlock || state.getBlock() instanceof BasicBranchBlock
+                        : changed.contains(state.getBlock()))) continue;
+                int y = (level.getMinSection()+i)<<4;
+                mc.levelRenderer.setBlocksDirty(x<<4, y, z<<4, (x<<4)+15, y+15, (z<<4)+15);
+            }
         }
-        if (refreshIndex >= total) refreshIndex = -1;
+        if (refreshIndex >= width*width) { refreshIndex = -1; changed = Set.of(); }
     }
-
-    private static void levelRenderer(Minecraft minecraft, ClientLevel level, int chunkX, int chunkZ) {
-        minecraft.levelRenderer.setBlocksDirty(chunkX << 4, level.getMinBuildHeight(), chunkZ << 4,
-                (chunkX << 4) + 15, level.getMaxBuildHeight() - 1, (chunkZ << 4) + 15);
-    }
-
     private record DirtySection(ClientLevel level, long chunkKey, int minY, int maxY) {}
-
 }

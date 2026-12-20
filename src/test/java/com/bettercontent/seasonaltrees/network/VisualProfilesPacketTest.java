@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 final class VisualProfilesPacketTest {
     private static VisualProfilesPacket snapshot(int count) {
         return new VisualProfilesPacket(1, IntStream.range(0, count).mapToObj(i -> new VisualProfile(
-                new ResourceLocation("dtru", "tree_" + i), 0, 1, 8, 9, 2, 3, 0xffcc00, "none")).toList());
+                new ResourceLocation("dtru", "tree_" + i), 0, 1, 8, 9, 2, 3, 0xffcc00, "none",
+                com.bettercontent.seasonaltrees.catalogue.SpeciesProfile.Habit.TEMPERATE)).toList());
     }
 
     @Test void roundTripsFullRegionsCatalogueAndRejectsOversizedCounts() {

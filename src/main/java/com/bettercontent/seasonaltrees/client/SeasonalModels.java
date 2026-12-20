@@ -1,6 +1,6 @@
 package com.bettercontent.seasonaltrees.client;
 
-import com.bettercontent.seasonaltrees.network.SeasonalNetwork.ManagedVisual;
+import com.bettercontent.seasonaltrees.network.SeasonalNetwork.VisualProfile;
 import com.ferreusveritas.dynamictrees.block.branch.BranchBlock;
 import com.ferreusveritas.dynamictrees.block.leaves.DynamicLeavesBlock;
 import com.ferreusveritas.dynamictrees.tree.species.Species;
@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Chunk-baked wrappers which select generated models only for server-owned positions. */
+/** Chunk-baked wrappers which select generated models for native Dynamic Trees blocks. */
 @Mod.EventBusSubscriber(modid = "better_seasonal_trees", bus = Mod.EventBusSubscriber.Bus.MOD,
         value = Dist.CLIENT)
 public final class SeasonalModels {
@@ -118,7 +118,7 @@ public final class SeasonalModels {
     private record ModelVariants(BakedModel green, BakedModel autumn, BakedModel sparse,
                                  BakedModel full, BakedModel branch) {}
 
-    private static final ModelProperty<ManagedVisual> OWNER = new ModelProperty<>();
+    private static final ModelProperty<VisualProfile> OWNER = new ModelProperty<>();
 
     private abstract static class OwnedModel extends BakedModelWrapper<BakedModel> {
         private final boolean branch;
@@ -130,12 +130,12 @@ public final class SeasonalModels {
         @Override
         public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
             ModelData base = originalModel.getModelData(level, pos, state, data);
-            ManagedVisual owner = ClientCalendar.visualAt(pos, branch ? "BRANCH" : "LEAF");
+            VisualProfile owner = ClientCalendar.visualAt(pos, state);
             return base.derive().with(OWNER, owner).build();
         }
 
         protected BakedModel selected(ModelData data) {
-            ManagedVisual owner = data.get(OWNER);
+            VisualProfile owner = data.get(OWNER);
             if (owner == null) return originalModel;
             ModelVariants models = variants.get(owner.bloomVisual());
             if (models == null) return originalModel;
@@ -168,7 +168,7 @@ public final class SeasonalModels {
 
         @Override
         public ChunkRenderTypeSet getRenderTypes(BlockState state, RandomSource random, ModelData data) {
-            ManagedVisual owner = data.get(OWNER);
+            VisualProfile owner = data.get(OWNER);
             if (owner == null) return originalModel.getRenderTypes(state, random, data);
             ClientCalendar.VisualStage stage = ClientCalendar.visualStage(owner);
             ModelVariants variants = variants(owner);
@@ -184,7 +184,7 @@ public final class SeasonalModels {
         public List<BakedQuad> getQuads(BlockState state, Direction side, RandomSource random,
                                         ModelData data, RenderType renderType) {
             List<BakedQuad> result = new ArrayList<>(originalModel.getQuads(state, side, random, data, renderType));
-            ManagedVisual owner = data.get(OWNER);
+            VisualProfile owner = data.get(OWNER);
             if (owner == null || (renderType != null && renderType != RenderType.cutout())) return result;
             ClientCalendar.VisualStage stage = ClientCalendar.visualStage(owner);
             ModelVariants variants = variants(owner);
@@ -195,6 +195,6 @@ public final class SeasonalModels {
             return result;
         }
 
-        private ModelVariants variants(ManagedVisual owner) { return this.variants.get(owner.bloomVisual()); }
+        private ModelVariants variants(VisualProfile owner) { return this.variants.get(owner.bloomVisual()); }
     }
 }

@@ -1,7 +1,6 @@
 package com.bettercontent.seasonaltrees.gametest;
 
 import com.bettercontent.seasonaltrees.BetterSeasonalTrees;
-import com.bettercontent.seasonaltrees.runtime.SeasonalLedger;
 import com.bettercontent.seasonaltrees.runtime.SeasonalRuntime;
 import com.ferreusveritas.dynamictrees.block.branch.BranchBlock;
 import com.ferreusveritas.dynamictrees.block.leaves.DynamicLeavesBlock;
@@ -40,7 +39,7 @@ public final class SeasonalDamageGameTests {
                 new BlockPos(2144, 220, 2048), new BlockPos(2192, 220, 2048));
         Set<ChunkPos> ownedTickets = new LinkedHashSet<>();
         int[] original = new int[4];
-        SeasonalLedger.Ticket[] damaged = new SeasonalLedger.Ticket[2];
+        BlockPos[] damaged = new BlockPos[2];
         BlockPos[] fire = new BlockPos[1];
         // Test native damage, not the odds of a fire tick choosing a particular thin twig.
         RandomSource fireRandom = new net.minecraft.world.level.levelgen.LegacyRandomSource(8675309L) {
@@ -50,7 +49,6 @@ public final class SeasonalDamageGameTests {
         };
         BlockPos[] container = new BlockPos[1];
         CompoundTag[] containerData = new CompoundTag[1];
-        UUID[] felledIncarnation = new UUID[1];
         Map<BlockPos, BlockState> controlWood = new LinkedHashMap<>();
         double[] heldPhase = {Double.NaN};
         h.onEachTick(() -> {
@@ -100,30 +98,26 @@ public final class SeasonalDamageGameTests {
                 }
                 h.assertTrue(SeasonalRuntime.ensureTracked(level, roots.get(i)), "Damage root not tracked");
             }
-            // Positive fertility makes an accidental restoration debit observable. Native growth remains
-            // dormant until the last due deadline, selected below strictly inside the leaf-out window.
             BlockPos control = roots.get(3);
+            container[0] = find(level, control, true).keySet().iterator().next();
             level.setBlock(control, level.getBlockState(control).setValue(RootyBlock.FERTILITY, 4), 2);
             controlWood.putAll(find(level, control, false));
             setPhase(level, 9.1);
         });
         h.runAtTickTime(500, () -> {
             for (int i = 0; i < roots.size(); i++) {
-                var tree = SeasonalLedger.get(level).find(roots.get(i));
-                h.assertTrue(tree != null && tree.tickets.size() == original[i]
-                        && find(level, roots.get(i), true).isEmpty(), "Damage fixture winter provenance incomplete");
+                h.assertTrue(find(level, roots.get(i), true).isEmpty(), "Winter canopy incomplete");
             }
             for (int i = 0; i < 2; i++) {
                 BlockPos root = roots.get(i);
-                damaged[i] = SeasonalLedger.get(level).find(root).tickets.values().stream()
-                        .filter(t -> level.getBlockState(t.support).getBlock() instanceof BranchBlock branch
-                                && branch.getRadius(level.getBlockState(t.support)) == 1
-                                && t.support.getY() > root.getY() + 5 && level.isEmptyBlock(t.support.above()))
-                        .max(Comparator.comparingInt(t -> t.support.getY())).orElseThrow();
+                damaged[i] = find(level, root, false).keySet().stream()
+                        .filter(p -> level.getBlockState(p).getBlock() instanceof BranchBlock branch
+                                && branch.getRadius(level.getBlockState(p)) == 1 && p.getY() > root.getY()+5 && level.isEmptyBlock(p.above()))
+                        .max(Comparator.comparingInt(BlockPos::getY)).orElseThrow();
             }
             // A radius-one twig need not support fire above it. Put native fire on
             // netherrack in an empty adjacent column so it can actually reach the twig.
-            BlockPos twig = damaged[0].support;
+            BlockPos twig = damaged[0];
             fire[0] = Arrays.stream(new Direction[]{Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST})
                     .map(twig::relative)
                     .filter(pos -> level.isEmptyBlock(pos) && level.isEmptyBlock(pos.below()))
@@ -132,18 +126,16 @@ public final class SeasonalDamageGameTests {
                     Direction.fromDelta(fire[0].getX() - twig.getX(), 0, fire[0].getZ() - twig.getZ())),
                     "Native test twig is not flammable on the ignition face");
             level.setBlock(fire[0].below(), Blocks.NETHERRACK.defaultBlockState(), 3);
-            BlockPos blast = damaged[1].support;
+            BlockPos blast = damaged[1];
             level.explode(null, blast.getX() + .5, blast.getY() + .5, blast.getZ() + .5,
                     2.0F, Level.ExplosionInteraction.BLOCK);
             h.assertTrue(!(level.getBlockState(blast).getBlock() instanceof BranchBlock),
                     "Native explosion did not actually remove its target branch");
             BlockPos trunk = roots.get(2).above();
-            felledIncarnation[0] = SeasonalLedger.get(level).find(roots.get(2)).incarnation;
             ((BranchBlock) level.getBlockState(trunk).getBlock())
                     .destroyBranchFromNode(level, trunk, Direction.DOWN, false, null);
             h.assertTrue(!(level.getBlockState(trunk).getBlock() instanceof BranchBlock),
                     "Native felling did not actually remove trunk");
-            container[0] = SeasonalLedger.get(level).find(roots.get(3)).tickets.values().iterator().next().pos;
             level.setBlock(container[0], Blocks.BARREL.defaultBlockState(), 3);
             ((Container) level.getBlockEntity(container[0])).setItem(0, new ItemStack(Items.DIAMOND, 7));
             containerData[0] = level.getBlockEntity(container[0]).saveWithFullMetadata();
@@ -151,7 +143,7 @@ public final class SeasonalDamageGameTests {
         // Fixture supplies repeated ignition, but only the actual vanilla/native fire tick may remove wood.
         for (int time = 505; time <= 650; time += 5) {
             h.runAtTickTime(time, () -> {
-                if (!(level.getBlockState(damaged[0].support).getBlock() instanceof BranchBlock)) return;
+                if (!(level.getBlockState(damaged[0]).getBlock() instanceof BranchBlock)) return;
                 if (level.isEmptyBlock(fire[0])) level.setBlock(fire[0], Blocks.FIRE.defaultBlockState(), 3);
                 BlockState state = level.getBlockState(fire[0]);
                 h.assertTrue(state.getBlock() == Blocks.FIRE && state.canSurvive(level, fire[0]),
@@ -160,36 +152,24 @@ public final class SeasonalDamageGameTests {
             });
         }
         h.runAtTickTime(700, () -> {
-            h.assertTrue(!(level.getBlockState(damaged[0].support).getBlock() instanceof BranchBlock),
+            h.assertTrue(!(level.getBlockState(damaged[0]).getBlock() instanceof BranchBlock),
                     "Native fire did not actually remove its target branch");
             for (BlockPos pos : BlockPos.betweenClosed(roots.get(0).offset(-10, 0, -10), roots.get(0).offset(10, 30, 10)))
                 if (level.getBlockState(pos).getBlock() == Blocks.FIRE) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
             level.setBlock(fire[0].below(), Blocks.AIR.defaultBlockState(), 3);
-            double lastDeadline = roots.stream().map(root -> SeasonalLedger.get(level).find(root))
-                    .filter(Objects::nonNull).flatMap(tree -> tree.tickets.values().stream())
-                    .mapToDouble(ticket -> ticket.deadline).max().orElseThrow();
-            int duration = SeasonHelper.getSeasonState(level).getSubSeasonDuration();
-            double phase = (Math.ceil(lastDeadline * duration) + 2) / duration;
-            h.assertTrue(phase < 1.0 / 3.0, "Fixture must restore while native structural growth remains dormant");
+            double phase = 0.32;
             heldPhase[0] = phase;
             setPhase(level, phase);
         });
         h.runAtTickTime(1300, () -> {
             for (int i = 0; i < 2; i++) {
-                var tree = SeasonalLedger.get(level).find(roots.get(i));
-                h.assertTrue(tree != null && tree.tickets.get(damaged[i].pos.asLong()).outcome
-                        == SeasonalLedger.Outcome.UNSUPPORTED, "Native damage did not invalidate dependent seasonal opportunity");
-                h.assertTrue(tree.tickets.values().stream().allMatch(t -> t.consumed), "Damaged canopy work did not drain");
+                h.assertTrue(!(level.getBlockState(damaged[i]).getBlock() instanceof BranchBlock), "Regrew destroyed branch");
+                h.assertTrue(!SeasonalRuntime.inspectSnapshot(level, roots.get(i)).queued(), "Damage work did not drain");
             }
-            var felled = SeasonalLedger.get(level).find(roots.get(2));
-            h.assertTrue(felled == null || !felled.incarnation.equals(felledIncarnation[0]),
-                    "Felled tree retained old incarnation opportunities");
             h.assertTrue(find(level, roots.get(2), true).isEmpty()
                     && !(level.getBlockState(roots.get(2).above()).getBlock() instanceof BranchBlock),
                     "Seasonal restoration resurrected native-felled wood/foliage");
-            var control = SeasonalLedger.get(level).find(roots.get(3));
-            h.assertTrue(control.tickets.get(container[0].asLong()).outcome == SeasonalLedger.Outcome.OBSTRUCTED,
-                    "Container obstruction was not permanently consumed");
+            h.assertTrue(find(level, roots.get(3), true).size()*2 >= original[3], "Control canopy did not recover");
             h.assertTrue(level.getBlockState(container[0]).getBlock() == Blocks.BARREL
                     && containerData[0].equals(level.getBlockEntity(container[0]).saveWithFullMetadata()),
                     "Seasonal restoration changed player container or inventory");

@@ -402,10 +402,9 @@ public final class SeasonalTreesVisualHarness {
     }
 
     private static Probe probe(ServerLevel level) {
-        var branches = SeasonalRuntime.managedBranches(level, new ChunkPos(CHERRY), CHERRY_ID, 2048);
-        long sample = branches.positions().stream().findFirst().map(BlockPos::asLong).orElse(0L);
+        long sample = CHERRY.above().asLong();
         return new Probe(countLeaves(level, BIRCH), countLeaves(level, CHERRY),
-                countLeaves(level, SPRUCE), branches.complete(), sample,
+                countLeaves(level, SPRUCE), level.getBlockState(CHERRY.above()).getBlock() instanceof com.ferreusveritas.dynamictrees.block.branch.BranchBlock, sample,
                 SeasonalRuntime.inspectSnapshot(level, BIRCH).toString(),
                 SeasonalRuntime.inspectSnapshot(level, CHERRY).toString());
     }

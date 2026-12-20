@@ -48,7 +48,7 @@ public final class PetalParticles {
             BlockPos branch = ClientCalendar.nearbyOwnedBloomBranch(minecraft.level,
                     minecraft.player.blockPosition(), SEARCH_RADIUS);
             if (branch == null) break;
-            var owner = ClientCalendar.visualAt(branch, "BRANCH");
+            var owner = ClientCalendar.visualAt(branch, minecraft.level.getBlockState(branch));
             if (owner == null) continue;
             ClientVisualDefinitions.Definition definition = ClientVisualDefinitions.current().get(owner.bloomVisual());
             if (definition == null || definition.petalSprite() == null) break;

@@ -18,14 +18,6 @@ public abstract class LeavesDormancyMixin {
     private void betterSeasonalTrees$noSeasonalLeafGrowth(LevelAccessor level, LeavesProperties properties,
                                                            BlockPos pos, Integer hydration,
                                                            CallbackInfoReturnable<Boolean> cir) {
-        if (SeasonalRuntime.suppressLeafGrowth(level, pos)) cir.setReturnValue(false);
-    }
-
-    @Inject(method = "growLeavesIfLocationIsSuitable(Lnet/minecraft/world/level/LevelAccessor;Lcom/ferreusveritas/dynamictrees/block/leaves/LeavesProperties;Lnet/minecraft/core/BlockPos;Ljava/lang/Integer;)Z",
-            at = @At("RETURN"))
-    private void betterSeasonalTrees$refreshManagedVisuals(LevelAccessor level, LeavesProperties properties,
-                                                            BlockPos pos, Integer hydration,
-                                                            CallbackInfoReturnable<Boolean> cir) {
-        if (Boolean.TRUE.equals(cir.getReturnValue())) SeasonalRuntime.onNativeLeafPlaced(level, pos);
+        if (SeasonalRuntime.suppressLeafGrowth(level, pos, properties)) cir.setReturnValue(false);
     }
 }

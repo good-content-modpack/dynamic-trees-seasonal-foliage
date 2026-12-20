@@ -1,4 +1,17 @@
-# Approved implementation contract (2026-11-02)
+# Seasonal foliage contract
+
+## Current decision — fresh worlds only
+
+The approved stabilization replaces exact one-use restoration with natural foliage recovery. The user excluded backward compatibility: leave previous worlds on their existing builds. No saves are converted. Do not use an old winter world as a fixture.
+
+- Preserve species timing, tropical eligibility, physical no-loot shedding, winter wood and roots, generation before first visibility, and global work limits.
+- Use current calendar coverage and native hydrated growth on living trees. Picking leaves can be repaired; pruning wood cannot. Never replay missed growth, force-load neighbors or replace structures and fluids.
+- No persistent leaf ledger or chunk ownership packets. Only generation in progress needs receipts. Blossoms are cosmetic and client-derived.
+- Validate actual canopy recovery and obstruction safety rather than matching exact old leaf coordinates. Exercise unloaded neighbors and independent JVM restarts in winter, partial autumn and before the first tick after pruning. Full-pack first visibility, two clients and measured performance are separate requirements, not implied by native tests.
+
+## Historical implementation contract (2026-11-02)
+
+The restoration and migration expectations below describe the previous architecture.
 
 ## Current acceptance target — user clarification, 2026-11-02 09:04 UTC
 
