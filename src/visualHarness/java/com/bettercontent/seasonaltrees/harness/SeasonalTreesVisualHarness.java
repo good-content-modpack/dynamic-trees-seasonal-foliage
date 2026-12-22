@@ -123,6 +123,7 @@ public final class SeasonalTreesVisualHarness {
         if (!advanceNativeQualification(minecraft)) return;
         if (!prepareInitialClientLighting(minecraft)) return;
         if (sceneIndex >= SCENES.size()) {
+            if (Boolean.getBoolean("better_seasonal_trees.orchardFixture") && !orchardReady(minecraft)) return;
             if (++finishTicks >= 30) minecraft.stop();
             return;
         }
@@ -372,13 +373,77 @@ public final class SeasonalTreesVisualHarness {
         else player.teleportTo(level, 30.5, 190.0, -49.5, 0.0F, -2.0F);
     }
 
+    private static final BlockPos HAWBERRY = new BlockPos(45, 180, 0);
+    private static final ResourceLocation HAW_ID = new ResourceLocation("dtfruitsdelight", "hawberry");
+    private static int orchardTicks;
+    private static boolean orchardCaptured;
+
+    /** Optional eighth scene, using the real Fruits Delight provider and pack profile overlay. */
+    private static boolean orchardReady(Minecraft mc) {
+        if (orchardCaptured) return true;
+        if (++orchardTicks == 1) {
+            mc.getSingleplayerServer().execute(() -> {
+                var level = mc.getSingleplayerServer().overworld();
+                setPhase(level, 1.95);
+                // The pilot's floating platform is one block below the root. DT's air-soil
+                // fallback skips setting the variant species entity, so use real planting soil.
+                level.setBlock(HAWBERRY, Blocks.DIRT.defaultBlockState(), 2);
+                generate(level, HAWBERRY, HAW_ID.toString());
+                var root = level.getBlockState(HAWBERRY);
+                if (!(root.getBlock() instanceof RootyBlock soil)
+                        || !HAW_ID.equals(soil.getSpecies(root, level, HAWBERRY).getRegistryName()))
+                    throw new IllegalStateException("Server did not establish native hawberry identity");
+                mc.getSingleplayerServer().getPlayerList().getPlayer(playerId)
+                        .teleportTo(level, 52.5, 186.5, -20.5, 0, -2);
+            });
+        }
+        if (orchardTicks > 600) throw new IllegalStateException("Hawberry / spruce ownership timed out");
+        if (orchardTicks < 140 || orchardTicks % 20 != 0 || capturePending) return false;
+        var level = mc.level;
+        var shared = level.getBlockState(SPRUCE.above()).getBlock();
+        if (orchardTicks % 100 == 40) {
+            var rootState = level.getBlockState(HAWBERRY);
+            System.out.println("SEASONAL_VISUAL_HARNESS orchard tick=" + orchardTicks
+                    + " phase=" + ClientCalendar.phase() + " stage=" + ClientCalendar.visualStage(HAW_ID)
+                    + " root=" + rootState + " species=" + (rootState.getBlock() instanceof RootyBlock soil
+                    ? soil.getSpecies(rootState, level, HAWBERRY).getRegistryName() : "absent")
+                    + " shared=" + shared + " fruitWood=" + level.getBlockState(HAWBERRY.above())
+                    + " owner=" + ClientCalendar.visualAt(HAWBERRY.above(), level.getBlockState(HAWBERRY.above())));
+        }
+        if (level.getBlockState(HAWBERRY.above()).getBlock() != shared
+                || ClientCalendar.visualStage(HAW_ID) != ClientCalendar.VisualStage.FULL_BLOOM) return false;
+        int fruit = 0, nativeWood = 0;
+        for (var root : List.of(HAWBERRY, SPRUCE)) {
+            for (var pos : BlockPos.betweenClosed(root.offset(-6, 1, -6), root.offset(6, 26, 6))) {
+                var state = level.getBlockState(pos);
+                if (!state.is(shared)) continue;
+                var owner = ClientCalendar.visualAt(pos, state);
+                if (root.equals(SPRUCE)) {
+                    if (owner != null) throw new IllegalStateException("Seasonal owner leaked to spruce: " + owner);
+                    nativeWood++;
+                } else if (owner != null && owner.speciesId().equals(HAW_ID)) fruit++;
+            }
+        }
+        if (fruit == 0 || nativeWood == 0) return false;
+        System.out.println("SEASONAL_VISUAL_HARNESS shared hawberry=" + fruit + " nativeSpruce=" + nativeWood);
+        capturePending = true;
+        Screenshot.grab(mc.gameDirectory, "08-hawberry-spruce.png", mc.getMainRenderTarget(), message ->
+                mc.execute(() -> {
+                    if (!Files.isRegularFile(mc.gameDirectory.toPath().resolve("screenshots/08-hawberry-spruce.png")))
+                        throw new IllegalStateException("Orchard screenshot failed: " + message.getString());
+                    orchardCaptured = true;
+                    writeCompletion(mc.gameDirectory.toPath());
+                }));
+        return false;
+    }
+
     private static void generate(ServerLevel level, BlockPos root, String name) {
         for (int cx = (root.getX() >> 4) - 2; cx <= (root.getX() >> 4) + 2; cx++)
             for (int cz = (root.getZ() >> 4) - 2; cz <= (root.getZ() >> 4) + 2; cz++)
                 level.getChunk(cx, cz);
         for (BlockPos p : BlockPos.betweenClosed(root.offset(-10, -1, -10), root.offset(10, -1, 10)))
             level.setBlock(p, Blocks.DIRT.defaultBlockState(), 2);
-        Species species = Species.REGISTRY.get(new ResourceLocation("dynamictrees", name));
+        Species species = Species.REGISTRY.get(name.contains(":") ? new ResourceLocation(name) : new ResourceLocation("dynamictrees", name));
         var codes = JoCodeRegistry.getCodes(species.getRegistryName());
         int radius = codes.keySet().stream()
                 .min(Comparator.comparingInt(r -> Math.abs(r - 5))).orElseThrow();
@@ -499,13 +564,15 @@ public final class SeasonalTreesVisualHarness {
         sceneTicks = 0;
         phaseRequested = false;
         capturePending = false;
-        if (sceneIndex == SCENES.size()) writeCompletion(minecraft.gameDirectory.toPath());
+        if (sceneIndex == SCENES.size() && !Boolean.getBoolean("better_seasonal_trees.orchardFixture"))
+            writeCompletion(minecraft.gameDirectory.toPath());
     }
 
     private static void writeCompletion(Path directory) {
         try {
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("status", "complete");
+            if (orchardCaptured) metadata.put("sharedBranchScene", "08-hawberry-spruce.png");
             metadata.put("minecraft", SharedConstants.getCurrentVersion().getName());
             metadata.put("forge", ForgeVersion.getVersion());
             metadata.put("world", WORLD);

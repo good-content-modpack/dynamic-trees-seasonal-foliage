@@ -39,12 +39,15 @@ public final class ClientVisualDefinitions {
                 ResourceLocation petals = nullableId(value, "petalSprite");
                 double sparseUntil = optionalNumber(value, "sparseUntil", 0.25);
                 double fullFrom = optionalNumber(value, "fullFrom", 0.75);
-                boolean hasFlowers = branches != null;
-                if (hasFlowers && (petals == null || ((sparse == null) != (full == null))
-                        || (sparse != null && !(sparseUntil > 0 && sparseUntil < fullFrom && fullFrom < 1))))
+                // Older clients ignore branchCatkins and still render the matching leaf stages.
+                ResourceLocation catkins = nullableId(value, "branchCatkins");
+                if ((branches != null && petals == null) || (catkins != null && (branches != null || petals != null))
+                        || ((sparse == null) != (full == null))
+                        || (sparse != null && !(sparseUntil > 0 && sparseUntil < fullFrom && fullFrom < 1)))
                     throw new IllegalArgumentException("Invalid bloom transition for visual family " + family);
                 byFamily.put(family, new Definition(family, green, autumn, sparse, full,
-                        branches, petals, sparseUntil, fullFrom));
+                        catkins != null ? catkins : branches, petals, sparseUntil, fullFrom,
+                        nullableId(value, "winterLeaves"), value.has("trunkFlowers") && value.get("trunkFlowers").getAsBoolean()));
             }
             JsonObject visuals = object(root, "visuals");
             Map<String, Definition> next = new LinkedHashMap<>();
@@ -62,12 +65,15 @@ public final class ClientVisualDefinitions {
             for (Definition definition : next.values()) {
                 requireModel(manager, definition.greenModel());
                 requireModel(manager, definition.autumnModel());
+                if (definition.winterModel() != null) requireModel(manager, definition.winterModel());
                 if (definition.sparseModel() != null) {
                     requireModel(manager, definition.sparseModel());
                     requireModel(manager, definition.fullModel());
                 }
                 if (definition.branchModel() != null) {
                     requireModel(manager, definition.branchModel());
+                }
+                if (definition.petalSprite() != null) {
                     requireTexture(manager, definition.petalSprite());
                 }
             }
@@ -121,7 +127,7 @@ public final class ClientVisualDefinitions {
         if (definition == null) throw new IllegalArgumentException("Missing visual family " + family + " for " + visualId);
         return new Definition(visualId, definition.greenModel(), definition.autumnModel(), definition.sparseModel(),
                 definition.fullModel(), definition.branchModel(), definition.petalSprite(),
-                definition.bloomSparseUntil(), definition.bloomFullUntil());
+                definition.bloomSparseUntil(), definition.bloomFullUntil(), definition.winterModel(), definition.trunkFlowers());
     }
 
     private static ResourceLocation nullableId(JsonObject object, String field) {
@@ -154,5 +160,6 @@ public final class ClientVisualDefinitions {
     public record Definition(String visualId, ResourceLocation greenModel, ResourceLocation autumnModel,
                              ResourceLocation sparseModel, ResourceLocation fullModel,
                              ResourceLocation branchModel, ResourceLocation petalSprite,
-                             double bloomSparseUntil, double bloomFullUntil) {}
+                             double bloomSparseUntil, double bloomFullUntil, ResourceLocation winterModel,
+                             boolean trunkFlowers) {}
 }

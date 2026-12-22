@@ -48,6 +48,7 @@ def attemptDir = file("evidence/native/${attemptId}")
 def visualId = providers.gradleProperty('visualAttempt').getOrElse(UUID.randomUUID().toString())
 if (!(visualId ==~ /[A-Za-z0-9_-]{1,80}/)) throw new GradleException('Unsafe visualAttempt')
 def visualDir = file("evidence/visual/${visualId}")
+def orchardPack = providers.gradleProperty('visualOrchardPack').orNull
 def persistenceId = providers.gradleProperty('persistenceAttempt').getOrElse(UUID.randomUUID().toString())
 def persistenceStage = providers.gradleProperty('persistenceStage').getOrElse('write')
 def persistenceMode = providers.gradleProperty('persistenceMode').getOrElse('winter')
@@ -73,6 +74,7 @@ minecraft {
             client true
             workingDirectory visualDir
             property 'better_seasonal_trees.visualHarness', 'true'
+            if (orchardPack) property 'better_seasonal_trees.orchardFixture', 'true'
             mods { better_seasonal_trees { source sourceSets.visualHarness } }
             args '--width', '1280', '--height', '720'
         }
@@ -107,6 +109,11 @@ dependencies {
     implementation fg.deobf('curse.maven:serene-seasons-291874:8246702')
     implementation fg.deobf('curse.maven:glitchcore-955399:5787839')
     runtimeOnly fg.deobf('curse.maven:patchouli-306770:7731017')
+    if (orchardPack) {
+        visualHarnessRuntimeOnly fg.deobf('curse.maven:dynamic-trees-fruits-delight-1360918:7079680')
+        visualHarnessRuntimeOnly fg.deobf('curse.maven:fruits-delight-943774:9787900')
+        visualHarnessRuntimeOnly fg.deobf('curse.maven:farmers-delight-398521:8765179')
+    }
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }
@@ -181,6 +188,21 @@ tasks.register('prepareVisualAttempt') {
         copy { from seedWorld; into new File(visualDir, 'saves/seasonal_visual_fixture'); include 'level.dat' }
         copy { from 'src/nativeFixture/fixture'; into visualDir }
         new File(visualDir, 'options.txt').text = 'renderDistance:8\nsimulationDistance:6\nmaxFps:30\nenableVsync:false\nguiScale:2\nrenderClouds:false\n'
+        if (orchardPack) {
+            def overlay = file("${orchardPack}/kubejs")
+            def art = new File(visualDir, 'resourcepacks/orchard')
+            def profiles = new File(visualDir, 'saves/seasonal_visual_fixture/datapacks/orchard')
+            copy { from overlay; into art; include 'assets/better_seasonal_trees/**', 'assets/dtmidgard/**' }
+            copy { from overlay; into profiles; include 'data/better_seasonal_trees/seasonal_trees/dynamictrees__*.json',
+                    'data/better_seasonal_trees/seasonal_trees/dtfruitsdelight__*.json', 'data/better_seasonal_trees/seasonal_trees/birch.json' }
+            // This isolated fixture does not install Ars Nouveau's native leaf textures.
+            def catalogue = new File(art, 'assets/better_seasonal_trees/seasonal_visuals/catalogue.json')
+            def json = new groovy.json.JsonSlurper().parse(catalogue)
+            json.visuals.keySet().removeIf { it.startsWith('archwood_') }
+            catalogue.text = groovy.json.JsonOutput.toJson(json)
+            [art, profiles].each { new File(it, 'pack.mcmeta').text = '{"pack":{"pack_format":15,"description":"Orchard fixture"}}' }
+            new File(visualDir, 'options.txt') << 'resourcePacks:["vanilla","mod_resources","file/orchard"]\n'
+        }
     }
 }
 tasks.matching { it.name.startsWith('prepareRunVisualClient') }.configureEach { dependsOn 'prepareVisualAttempt' }

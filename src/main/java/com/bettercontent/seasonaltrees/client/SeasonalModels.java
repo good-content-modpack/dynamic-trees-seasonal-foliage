@@ -45,6 +45,7 @@ public final class SeasonalModels {
         for (ClientVisualDefinitions.Definition definition : definitions.values()) {
             event.register(definition.greenModel());
             event.register(definition.autumnModel());
+            if (definition.winterModel() != null) event.register(definition.winterModel());
             if (definition.sparseModel() != null) {
                 event.register(definition.sparseModel());
                 event.register(definition.fullModel());
@@ -69,6 +70,10 @@ public final class SeasonalModels {
             if (block instanceof DynamicLeavesBlock leaves) registeredLeafBlocks.add(leaves);
         }
 
+        for (Block block : NaturalCanopies.resolve(definitions).keySet()) {
+            ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
+            if (leavesWrapped.add(id)) wrapModel(models, id, false, variants);
+        }
         for (Species species : Species.REGISTRY.getAll()) {
             for (DynamicLeavesBlock leaves : registeredLeafBlocks) {
                 if (species.isValidLeafBlock(leaves)) {
@@ -91,7 +96,8 @@ public final class SeasonalModels {
                 requiredModel(models, definition.greenModel()), requiredModel(models, definition.autumnModel()),
                 definition.sparseModel() == null ? null : requiredModel(models, definition.sparseModel()),
                 definition.fullModel() == null ? null : requiredModel(models, definition.fullModel()),
-                definition.branchModel() == null ? null : requiredModel(models, definition.branchModel()))));
+                definition.branchModel() == null ? null : requiredModel(models, definition.branchModel()),
+                definition.winterModel() == null ? null : requiredModel(models, definition.winterModel()))));
         return Map.copyOf(result);
     }
 
@@ -116,7 +122,7 @@ public final class SeasonalModels {
     }
 
     private record ModelVariants(BakedModel green, BakedModel autumn, BakedModel sparse,
-                                 BakedModel full, BakedModel branch) {}
+                                 BakedModel full, BakedModel branch, BakedModel winter) {}
 
     private static final ModelProperty<VisualProfile> OWNER = new ModelProperty<>();
 
@@ -131,6 +137,12 @@ public final class SeasonalModels {
         public ModelData getModelData(BlockAndTintGetter level, BlockPos pos, BlockState state, ModelData data) {
             ModelData base = originalModel.getModelData(level, pos, state, data);
             VisualProfile owner = ClientCalendar.visualAt(pos, state);
+            if (owner == null) return base;
+            if (branch && state.getBlock() instanceof BranchBlock wood) {
+                var definition = ClientVisualDefinitions.current().get(owner.bloomVisual());
+                // Cacao and durian bloom on older wood, not at the tips of small twigs.
+                if (definition == null || (wood.getRadius(state) > 2) != definition.trunkFlowers()) return base;
+            }
             return base.derive().with(OWNER, owner).build();
         }
 
@@ -143,6 +155,7 @@ public final class SeasonalModels {
                 case ORIGINAL -> originalModel;
                 case GREEN -> branch ? originalModel : models.green();
                 case AUTUMN -> branch ? originalModel : models.autumn();
+                case WINTER -> branch || models.winter() == null ? originalModel : models.winter();
                 case SPARSE_BLOOM -> branch || models.sparse() == null ? originalModel : models.sparse();
                 case FULL_BLOOM -> branch || models.full() == null ? originalModel : models.full();
             };

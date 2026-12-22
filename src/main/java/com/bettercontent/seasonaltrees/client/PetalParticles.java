@@ -45,19 +45,19 @@ public final class PetalParticles {
         int emitted = 0;
         int attempts = 0;
         while (emitted < wanted && LIVE.size() < MAX_LIVE && attempts++ < MAX_PER_TICK * 4) {
-            BlockPos branch = ClientCalendar.nearbyOwnedBloomBranch(minecraft.level,
+            BlockPos bloom = ClientCalendar.nearbyOwnedBloom(minecraft.level,
                     minecraft.player.blockPosition(), SEARCH_RADIUS);
-            if (branch == null) break;
-            var owner = ClientCalendar.visualAt(branch, minecraft.level.getBlockState(branch));
+            if (bloom == null) break;
+            var owner = ClientCalendar.visualAt(bloom, minecraft.level.getBlockState(bloom));
             if (owner == null) continue;
             ClientVisualDefinitions.Definition definition = ClientVisualDefinitions.current().get(owner.bloomVisual());
             if (definition == null || definition.petalSprite() == null) break;
             TextureAtlasSprite sprite = minecraft.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
                     .apply(definition.petalSprite());
             if (sprite == null) break;
-            double x = branch.getX() + 0.2 + ThreadLocalRandom.current().nextDouble(0.6);
-            double y = branch.getY() + 0.55 + ThreadLocalRandom.current().nextDouble(0.45);
-            double z = branch.getZ() + 0.2 + ThreadLocalRandom.current().nextDouble(0.6);
+            double x = bloom.getX() + 0.2 + ThreadLocalRandom.current().nextDouble(0.6);
+            double y = bloom.getY() + 0.55 + ThreadLocalRandom.current().nextDouble(0.45);
+            double z = bloom.getZ() + 0.2 + ThreadLocalRandom.current().nextDouble(0.6);
             Petal petal = new Petal(minecraft.level, x, y, z, sprite, ThreadLocalRandom.current());
             LIVE.add(petal);
             minecraft.particleEngine.add(petal);

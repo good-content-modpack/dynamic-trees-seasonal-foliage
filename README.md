@@ -33,7 +33,13 @@ Only unfinished generation needs a native-write receipt. The admission filter co
 
 The data catalogue contains **48 profiles**: 31 temperate, four tropical dry-deciduous, eight evergreen flower profiles and five explicit unchanged controls. Optional addon entries activate only when their mods are present. Other species retain native behaviour.
 
-Supported catalogue families include Dynamic Trees, Nature's Spirit, Fruits Delight, Quark and Better Hexerei Dynamic Trees. See `catalogue-draft/inventory.json` for exact IDs. Cinnamon and clove could not be identified as installed Dynamic Trees species and are not assigned invented profiles. Fig has no external blossom effect; both mahoganies have no blossom effect.
+Supported catalogue families include Dynamic Trees, Nature's Spirit, Fruits Delight, Quark and Better Hexerei Dynamic Trees. See `catalogue-draft/inventory.json` for exact IDs. This is the standalone catalogue, not the current pack inventory. Fig has no external blossom effect. The pack overlays include Better Spicy Farmers cinnamon and clove, Hexerei mahogany flowers, Midgard trees and the remaining Overworld species. See the pack's `docs/audits/seasonal-tree-blooms.md` and `docs/assets/seasonal-trees/` for the roster and artwork provenance.
+
+### Shared wood and natural leaves
+
+A species-specific leaf can bloom even if several trees share the same wood. Only uniquely rooted, loaded components near the player receive shared-branch art. Missing or conflicting evidence leaves the wood native. A separate visual-only allowlist handles supported nonpersistent Goety and Upgrade Aquatic foliage. Neither path changes saved blocks or harvests.
+
+The isolated `runVisualClient` fixture accepts `-PvisualOrchardPack=/absolute/path/to/better-content-modpack` alongside the existing fresh `-PvisualAttempt` and stopped disposable `-PvisualSeedAttempt` parameters. With this option it loads the pinned Fruits Delight dependencies, overlays the pack’s core and fruit profiles and artwork (excluding Ars-only mappings), then adds a hawberry beside spruce at full bloom. The eighth scene requires native server identity, distinct client ownership and a saved screenshot. No visual fixture code ships in the runtime JAR.
 
 ### Better Content Archwood integration
 
@@ -64,7 +70,7 @@ Permission level 2:
 - `/seasonaltrees inspect <root position>` — inspect loaded-root tracking and queue depths.
 - `/seasonaltrees reconcile <root position>` — enqueue one loaded root; no broad scan or chunk forcing.
 
-Profiles live under `data/<namespace>/seasonal_trees/`; visual definitions live under `assets/<namespace>/seasonal_trees/`. Reload publication is atomic. Profile changes trigger reconciliation. Clients use native block identity, synced profiles and calendar time for cosmetic rendering; species sharing a block cannot always be distinguished.
+Profiles live under `data/<namespace>/seasonal_trees/`; visual definitions live under `assets/better_seasonal_trees/seasonal_visuals/catalogue.json`. Reload publication is atomic. Profile changes trigger reconciliation. Clients use native block identity, synced profiles and calendar time for cosmetic rendering; species sharing a block cannot always be distinguished.
 
 ## Playtest safety and limitations
 

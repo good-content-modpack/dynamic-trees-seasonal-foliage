@@ -22,7 +22,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 import java.util.HashMap;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,13 +36,14 @@ import java.util.HashSet;
 @Mod.EventBusSubscriber(modid = "better_seasonal_trees", bus = Mod.EventBusSubscriber.Bus.FORGE,
         value = Dist.CLIENT)
 public final class ClientCalendar {
-    public enum VisualStage { ORIGINAL, GREEN, AUTUMN, SPARSE_BLOOM, FULL_BLOOM }
+    public enum VisualStage { ORIGINAL, GREEN, AUTUMN, WINTER, SPARSE_BLOOM, FULL_BLOOM }
 
     private static volatile double phase;
     private static volatile boolean enabled;
     private static volatile long profileRevision = -1;
     private static volatile Map<ResourceLocation, VisualProfile> visualProfiles = Map.of();
     private static volatile Map<Block, VisualProfile> visuals = Map.of();
+    private static volatile Map<Block, VisualProfile> natural = Map.of();
     private static Set<Block> changed = Set.of();
     private static final Deque<DirtySection> SECTION_REFRESHES = new ArrayDeque<>();
     private static volatile ResourceLocation calendarDimension;
@@ -63,7 +63,11 @@ public final class ClientCalendar {
 
     public static VisualProfile visualAt(BlockPos pos, BlockState state) {
         if (!enabled) return null;
-        VisualProfile profile = visuals.get(state.getBlock());
+        Block block = state.getBlock();
+        VisualProfile profile = visuals.get(block);
+        if (profile == null && block instanceof BasicBranchBlock) profile = SharedBloomBranches.at(pos, block);
+        if (profile == null && natural.containsKey(block) && net.minecraft.world.level.Level.OVERWORLD.location().equals(calendarDimension)
+                && NaturalCanopies.eligible(state)) profile = natural.get(block);
         if (profile == null) return null;
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || !level.dimension().location().equals(calendarDimension)) return null;
@@ -97,29 +101,24 @@ public final class ClientCalendar {
                     ? VisualStage.SPARSE_BLOOM : VisualStage.FULL_BLOOM;
         }
         if (ArchwoodCalendar.seasonalShade(visual.bloomVisual(), atPhase)) return VisualStage.AUTUMN;
+        if (definition.winterModel() != null && (atPhase < visual.leafOutStart() || atPhase >= visual.shedEnd()))
+            return VisualStage.WINTER;
         if (visual.habit() == Habit.TEMPERATE
                 && visual.shedEnd() > visual.shedStart()
                 && atPhase >= visual.shedStart() && atPhase < visual.shedEnd()) return VisualStage.AUTUMN;
-        return VisualStage.GREEN;
+        return natural.containsValue(visual) ? VisualStage.ORIGINAL : VisualStage.GREEN;
     }
 
-    // Shared native blocks have no species identity in a baked model. Prefer the
-    // family's canonical species, otherwise use stable catalogue order.
     private static void rebuildVisuals() {
-        Map<Block, VisualProfile> next = new HashMap<>();
-        var profiles = new ArrayList<>(visualProfiles.values());
-        profiles.sort(java.util.Comparator.comparing(VisualProfile::speciesId));
-        for (var profile : profiles) Species.REGISTRY.getOptional(profile.speciesId()).ifPresent(species -> {
-            species.getLeavesBlock().ifPresent(block -> put(next, block, profile));
-            species.getFamily().getBranch().ifPresent(block -> put(next, block, profile));
-        });
-        visuals = Map.copyOf(next);
-    }
-    private static void put(Map<Block, VisualProfile> next, Block block, VisualProfile profile) {
-        var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
-        String path = profile.speciesId().getPath();
-        if (id.getPath().equals(path + "_branch") || id.getPath().equals(path + "_leaves")) next.put(block, profile);
-        else next.putIfAbsent(block, profile);
+        VisualOwners<Block> next = new VisualOwners<>();
+        // Include unprofiled and UNCHANGED species: spruce shares its branch with fruit trees.
+        for (Species species : Species.REGISTRY.getAll()) {
+            ResourceLocation id = species.getRegistryName();
+            VisualProfile profile = id == null ? null : visualProfiles.get(id);
+            species.getLeavesBlock().ifPresent(block -> next.include(block, profile));
+            species.getFamily().getBranch().ifPresent(block -> next.include(block, profile));
+        }
+        visuals = next.snapshot();
     }
     public static boolean suppressNativeCherryParticles(BlockPos pos) {
         ClientLevel level = Minecraft.getInstance().level;
@@ -165,10 +164,11 @@ public final class ClientCalendar {
         boolean changed = !next.equals(visualProfiles);
         visualProfiles = Map.copyOf(next);
         profileRevision = packet.revision();
-        if (changed) { rebuildVisuals(); requestRefresh(); }
+        if (changed) { SharedBloomBranches.reset(); rebuildVisuals(); requestRefresh(); }
     }
 
     public static void visualDefinitionsReloaded(Map<String, ClientVisualDefinitions.Definition> definitions) {
+        natural = NaturalCanopies.resolve(definitions);
         if (!visualProfiles.isEmpty()) {
             for (VisualProfile profile : visualProfiles.values()) {
                 if (!definitions.containsKey(profile.bloomVisual()))
@@ -204,6 +204,7 @@ public final class ClientCalendar {
         if (dimensionChanged || !packet.enabled()) {
             SECTION_REFRESHES.clear();
             calendarDimension = packet.dimension();
+            SharedBloomBranches.reset();
             PetalParticles.clear();
         }
         phase = packet.enabled() ? packet.phase() : 0;
@@ -214,17 +215,28 @@ public final class ClientCalendar {
             visuals.forEach((block, profile) -> {
                 if (visualStage(profile, previousPhase, true) != visualStage(profile)) blocks.add(block);
             });
+            natural.forEach((block, profile) -> {
+                if (visualStage(profile, previousPhase, true) != visualStage(profile)) blocks.add(block);
+            });
             if (!blocks.isEmpty()) schedule(blocks);
         }
     }
-    public static BlockPos nearbyOwnedBloomBranch(ClientLevel level, BlockPos center, int radius) {
+    public static BlockPos nearbyOwnedBloom(ClientLevel level, BlockPos center, int radius) {
         var random = ThreadLocalRandom.current();
         for (int i = 0; i < 96; i++) {
             var pos = center.offset(random.nextInt(-radius, radius+1), random.nextInt(-4, 18), random.nextInt(-radius, radius+1));
             if (!level.hasChunkAt(pos) || !pos.closerThan(center, radius)) continue;
             var state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof BasicBranchBlock branch) || branch.getRadius(state) > 2) continue;
-            var stage = visualStage(visualAt(pos, state));
+            // Species-specific leaves can emit petals even when the shared branch stays native.
+            if (!(state.getBlock() instanceof DynamicLeavesBlock) && !(state.getBlock() instanceof BasicBranchBlock)
+                    && !natural.containsKey(state.getBlock())) continue;
+            var owner = visualAt(pos, state);
+            if (owner == null) continue;
+            var definition = ClientVisualDefinitions.current().get(owner.bloomVisual());
+            if (definition == null || definition.petalSprite() == null) continue;
+            if (state.getBlock() instanceof BasicBranchBlock branch
+                    && (branch.getRadius(state) > 2) != definition.trunkFlowers()) continue;
+            var stage = visualStage(owner);
             if (stage == VisualStage.FULL_BLOOM || stage == VisualStage.SPARSE_BLOOM) return pos;
         }
         return null;
@@ -252,10 +264,12 @@ public final class ClientCalendar {
                 PetalParticles.clear();
             }
             if (level != refreshLevel) { refreshLevel = null; refreshIndex = -1; changed = Set.of(); }
+            SharedBloomBranches.reset();
             SECTION_REFRESHES.clear(); lastLevel = level;
         }
         DhSeasonalLeaves.tick(level, calendarDimension, enabled, phase, visualProfiles);
         if (level == null) return;
+        if (level.dimension().location().equals(calendarDimension)) SharedBloomBranches.tick(level, visuals);
         int budget = 8;
         while (budget > 0 && !SECTION_REFRESHES.isEmpty()) {
             var request = SECTION_REFRESHES.removeFirst();
@@ -277,6 +291,7 @@ public final class ClientCalendar {
             for (int i=0;i<sections.length;i++) {
                 if (!sections[i].getStates().maybeHas(state -> changed.isEmpty()
                         ? state.getBlock() instanceof DynamicLeavesBlock || state.getBlock() instanceof BasicBranchBlock
+                            || natural.containsKey(state.getBlock())
                         : changed.contains(state.getBlock()))) continue;
                 int y = (level.getMinSection()+i)<<4;
                 mc.levelRenderer.setBlocksDirty(x<<4, y, z<<4, (x<<4)+15, y+15, (z<<4)+15);
