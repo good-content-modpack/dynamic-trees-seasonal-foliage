@@ -1,4 +1,4 @@
-# Better Seasonal Trees
+# Dynamic Trees: Seasonal Foliage
 
 Experimental seasonal foliage and blossom addon for **Minecraft 1.20.1 / Forge 47.4.22**, **Dynamic Trees 1.4.10** and **Serene Seasons 9.1.0.2**.
 
@@ -10,7 +10,7 @@ Dynamic Trees owns tree structure and native foliage. Serene Seasons supplies th
 
 ## Historical consolidation scope (2026-11-03)
 
-The later Better Content consolidation authorization selects a fresh source rebuild, local candidate commits and fresh-world experimental pack activation. Existing source/unit checks and exact-artifact pack Smoke are authorized under coordinator control. Gate-controlled source publication requires every applicable gate; this is no gate waiver or permission to upload restricted pack binaries. No qualification or publication success follows from this scope update. Existing worlds and saved calendars remain protected: no old-world repair/reset, owner-native seasonal-cycle campaign, Soak, Tele Soak or visual acceptance is claimed. The subsequent natural-regrowth decision supersedes the earlier one-use restoration rules.
+The later Good Content consolidation authorization selects a fresh source rebuild, local candidate commits and fresh-world experimental pack activation. Existing source/unit checks and exact-artifact pack Smoke are authorized under coordinator control. Gate-controlled source publication requires every applicable gate; this is no gate waiver or permission to upload restricted pack binaries. No qualification or publication success follows from this scope update. Existing worlds and saved calendars remain protected: no old-world repair/reset, owner-native seasonal-cycle campaign, Soak, Tele Soak or visual acceptance is claimed. The subsequent natural-regrowth decision supersedes the earlier one-use restoration rules.
 
 ## New-world spring initialization
 
@@ -33,7 +33,7 @@ Only unfinished generation needs a native-write receipt. The admission filter co
 
 The data catalogue contains **48 profiles**: 31 temperate, four tropical dry-deciduous, eight evergreen flower profiles and five explicit unchanged controls. Optional addon entries activate only when their mods are present. Other species retain native behaviour.
 
-Supported catalogue families include Dynamic Trees, Nature's Spirit, Fruits Delight, Quark and Better Hexerei Dynamic Trees. See `catalogue-draft/inventory.json` for exact IDs. This is the standalone catalogue, not the current pack inventory. Fig has no external blossom effect. The pack overlays include Better Spicy Farmers cinnamon and clove, Hexerei mahogany flowers, Midgard trees and the remaining Overworld species. See the pack's `docs/audits/seasonal-tree-blooms.md` and `docs/assets/seasonal-trees/` for the roster and artwork provenance.
+Supported catalogue families include Dynamic Trees, Nature's Spirit, Fruits Delight, Quark and Dynamic Trees for Hexerei. See `catalogue-draft/inventory.json` for exact IDs. This is the standalone catalogue, not the current pack inventory. Fig has no external blossom effect. The pack overlays include Spices, Sauces & Seasoning cinnamon and clove, Hexerei mahogany flowers, Midgard trees and the remaining Overworld species. See the pack's `docs/audits/seasonal-tree-blooms.md` and `docs/assets/seasonal-trees/` for the roster and artwork provenance.
 
 ### Shared wood and natural leaves
 
@@ -41,7 +41,7 @@ A species-specific leaf can bloom even if several trees share the same wood. Onl
 
 The isolated `runVisualClient` fixture accepts `-PvisualOrchardPack=/absolute/path/to/better-content-modpack` alongside the existing fresh `-PvisualAttempt` and stopped disposable `-PvisualSeedAttempt` parameters. With this option it loads the pinned Fruits Delight dependencies, overlays the pack’s core and fruit profiles and artwork (excluding Ars-only mappings), then adds a hawberry beside spruce at full bloom. The eighth scene requires native server identity, distinct client ownership and a saved screenshot. No visual fixture code ships in the runtime JAR.
 
-### Better Content Archwood integration
+### Good Content Archwood integration
 
 The pack supplies five extra `dtarsnouveau` profiles and their visual catalogue under `kubejs/`; these are not part of the 48 bundled profiles. Install the updated addon on both sides together with those resources. Normal foliage references the native texture. The seasonal shade and two bloom densities use nearest-neighbour reductions of the originals in `art/archwood-shades/` and `art/archwood/`.
 
