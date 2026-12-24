@@ -35,5 +35,5 @@ if mode == 'earlyBranchDamage':
     expected.remove({'pos': baseline['damageBranch'], 'state': baseline['damageBranchState']})
 assert read['wood'] == expected and read['leaves'] * 2 >= len(baseline['leaves'])
 assert (attempt / 'world' / 'level.dat').is_file()
-assert not (attempt / 'world/data/better_seasonal_trees_tickets.dat').exists()
+assert not (attempt / 'world/data/seasonal_foliage_tickets.dat').exists()
 print(f"Native two-process persistence PASS: {attempt.name}, mode={mode}, {read['leaves']} leaves")

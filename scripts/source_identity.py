@@ -48,8 +48,8 @@ def metadata() -> str:
     head = subprocess.run(['git', 'rev-parse', '--verify', 'HEAD'], cwd=ROOT,
                           text=True, capture_output=True)
     identity = head.stdout.strip() if head.returncode == 0 else f'source-snapshot-sha256:{value}'
-    return ('schema=bc.custom_mod_source.v1\nrepository=better-seasonal-trees\n'
-            f'mod_id=better_seasonal_trees\ncommit={identity}\nproduction_fingerprint={value}\n')
+    return ('schema=bc.custom_mod_source.v1\nrepository=dynamic-trees-and-serene-seasons-seasonal-foliage\n'
+            f'mod_id=seasonal_foliage\ncommit={identity}\nproduction_fingerprint={value}\n')
 
 
 if __name__ == '__main__':

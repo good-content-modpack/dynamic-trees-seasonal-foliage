@@ -48,9 +48,9 @@ These are pinned source/bytecode ordering observations, **not** a live packet-or
 
 All three coordinator runs used the fail-fast shared `/home/dev/.tmp/better-content-gradle.lock`, `--offline --no-daemon --max-workers=2`, `compileJava` and only these `test --tests` selectors:
 
-- `com.bettercontent.seasonaltrees.scheduler.SpringBirthScheduleTest` —7 tests.
-- `com.bettercontent.seasonaltrees.runtime.SpringBirthLedgerTest` —7 tests.
-- `com.bettercontent.seasonaltrees.runtime.GenerationCanopyDataTest` —7 tests.
+- `com.goodcontent.seasonalfoliage.scheduler.SpringBirthScheduleTest` —7 tests.
+- `com.goodcontent.seasonalfoliage.runtime.SpringBirthLedgerTest` —7 tests.
+- `com.goodcontent.seasonalfoliage.runtime.GenerationCanopyDataTest` —7 tests.
 
 `evidence/build/spring-birth01/` preserves the first18/18 pass. `evidence/build/spring-birth02/` preserves the intermediate20/20 pass, superseded by the capacity/support corrections. `evidence/build/spring-birth03/` preserves the final21/21 pass, zero failures/errors/skips, XML results and matching before/after source/test hashes. The compiler's pre-existing native-cherry production-alias warning remains; compilation is not runtime mixin proof.
 

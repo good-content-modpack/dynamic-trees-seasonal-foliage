@@ -39,7 +39,7 @@ Supported catalogue families include Dynamic Trees, Nature's Spirit, Fruits Deli
 
 A species-specific leaf can bloom even if several trees share the same wood. Only uniquely rooted, loaded components near the player receive shared-branch art. Missing or conflicting evidence leaves the wood native. A separate visual-only allowlist handles supported nonpersistent Goety and Upgrade Aquatic foliage. Neither path changes saved blocks or harvests.
 
-The isolated `runVisualClient` fixture accepts `-PvisualOrchardPack=/absolute/path/to/better-content-modpack` alongside the existing fresh `-PvisualAttempt` and stopped disposable `-PvisualSeedAttempt` parameters. With this option it loads the pinned Fruits Delight dependencies, overlays the pack’s core and fruit profiles and artwork (excluding Ars-only mappings), then adds a hawberry beside spruce at full bloom. The eighth scene requires native server identity, distinct client ownership and a saved screenshot. No visual fixture code ships in the runtime JAR.
+The isolated `runVisualClient` fixture accepts `-PvisualOrchardPack=/absolute/path/to/good-content-modpack` alongside the existing fresh `-PvisualAttempt` and stopped disposable `-PvisualSeedAttempt` parameters. With this option it loads the pinned Fruits Delight dependencies, overlays the pack’s core and fruit profiles and artwork (excluding Ars-only mappings), then adds a hawberry beside spruce at full bloom. The eighth scene requires native server identity, distinct client ownership and a saved screenshot. No visual fixture code ships in the runtime JAR.
 
 ### Good Content Archwood integration
 
@@ -58,7 +58,7 @@ JAVA_HOME="$HOME/.sdkman/candidates/java/17.0.17-tem" \
 TMPDIR="$HOME/.tmp" ./gradlew assemble
 ```
 
-The earlier, pre-spring-initialization runtime artifact is `build/libs/better-seasonal-trees-0.1.0.jar` (236,740 bytes; SHA256 `a5cd5118ace48fb18f983441ecf985c827c0553e0fcc302bbd678942202b8809`). It is historical evidence, not the fresh consolidation artifact. Compilation/assembly is not gameplay verification. The earlier batch allowed only isolated unit tests and necessary compilation; the later consolidation additionally requires its authorized exact-artifact pack Smoke. Owner-native, Forge GameTest, seasonal-cycle and visual campaigns remain outside that authorization.
+The earlier, pre-spring-initialization runtime artifact is `build/libs/dynamic-trees-and-serene-seasons-seasonal-foliage-0.1.0.jar` (236,740 bytes; SHA256 `a5cd5118ace48fb18f983441ecf985c827c0553e0fcc302bbd678942202b8809`). It is historical evidence, not the fresh consolidation artifact. Compilation/assembly is not gameplay verification. The earlier batch allowed only isolated unit tests and necessary compilation; the later consolidation additionally requires its authorized exact-artifact pack Smoke. Owner-native, Forge GameTest, seasonal-cycle and visual campaigns remain outside that authorization.
 
 The mod is intended for both client and server. Keep their versions matched. This repository does not automatically deploy the artifact into the modpack.
 
@@ -70,7 +70,7 @@ Permission level 2:
 - `/seasonaltrees inspect <root position>` — inspect loaded-root tracking and queue depths.
 - `/seasonaltrees reconcile <root position>` — enqueue one loaded root; no broad scan or chunk forcing.
 
-Profiles live under `data/<namespace>/seasonal_trees/`; visual definitions live under `assets/better_seasonal_trees/seasonal_visuals/catalogue.json`. Reload publication is atomic. Profile changes trigger reconciliation. Clients use native block identity, synced profiles and calendar time for cosmetic rendering; species sharing a block cannot always be distinguished.
+Profiles live under `data/<namespace>/seasonal_trees/`; visual definitions live under `assets/seasonal_foliage/seasonal_visuals/catalogue.json`. Reload publication is atomic. Profile changes trigger reconciliation. Clients use native block identity, synced profiles and calendar time for cosmetic rendering; species sharing a block cannot always be distinguished.
 
 ## Playtest safety and limitations
 

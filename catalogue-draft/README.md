@@ -1,6 +1,6 @@
 # Experimental-playtest catalogue inventory
 
-This directory preserves the design and pinned-source inventory outside the packaged resources. The verified profiles below are now active under `src/main/resources/data/better_seasonal_trees/seasonal_trees` for the experimental survival playtest. Activation follows the user's 2026-11-02 playtest scope change, not a claim of historical Gate B-D completion. The live registry is checked atomically at datapack reload; optional addon profiles skip when their mod is absent.
+This directory preserves the design and pinned-source inventory outside the packaged resources. The verified profiles below are now active under `src/main/resources/data/seasonal_foliage/seasonal_trees` for the experimental survival playtest. Activation follows the user's 2026-11-02 playtest scope change, not a claim of historical Gate B-D completion. The live registry is checked atomically at datapack reload; optional addon profiles skip when their mod is absent.
 
 ## Temperate deciduous (31)
 
@@ -8,7 +8,7 @@ This directory preserves the design and pinned-source inventory outside the pack
 | --- | --- | ---: | --- |
 | `dynamictrees` | `oak`, `swamp_oak`, `oak_undergrowth`, `dark_oak`, `birch`, `tall_birch`, `apple_oak`, `cherry` | 8 | Birch/cherry retain their pinned pilot timing. |
 | `dtnatures_spirit` | `aspen`, `larch`, `red_maple`, `orange_maple`, `yellow_maple`, `willow`, `blue_wisteria`, `pink_wisteria`, `purple_wisteria`, `white_wisteria` | 10 | Larch is deciduous conifer without blossoms; willow uses catkins. Four wisterias need distinct blossom visuals. |
-| `better_hexerei_dynamic_trees` | `willow`, `witch_hazel` | 2 | Witch hazel flowers on bare twigs in late autumn to early winter. |
+| `dthexerei` | `willow`, `witch_hazel` | 2 | Witch hazel flowers on bare twigs in late autumn to early winter. |
 | `dtfruitsdelight` | `pear`, `peach`, `hawberry`, `persimmon`, `kiwi`, `fig` | 6 | Preserve existing fruit mechanics; fig has no external blossoms. |
 | `dtquark` | `fiery_blossom`, `frosty_blossom`, `serene_blossom`, `sunny_blossom`, `warm_blossom` | 5 | Fictional deciduity is intentional; off-season green leaf bases need native visual proof. |
 
@@ -18,7 +18,7 @@ This directory preserves the design and pinned-source inventory outside the pack
 | --- | --- | --- |
 | `dynamictrees` | `acacia` | Shed in Serene Seasons tropical/explicit seasonal-dry biome calendar only. |
 | `dtnatures_spirit` | `palo_verde`, `mahogany` | Palo verde has yellow transition flowers; mahogany has a brief late-dry period. |
-| `better_hexerei_dynamic_trees` | `mahogany` | Distinct namespace and live species identity required. |
+| `dthexerei` | `mahogany` | Distinct namespace and live species identity required. |
 
 Outside eligible biomes these remain unchanged. Early wet-season leaf-out takes seven days. No climate simulation is specified.
 

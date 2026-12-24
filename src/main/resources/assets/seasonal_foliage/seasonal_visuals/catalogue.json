@@ -1,0 +1,113 @@
+{
+  "families": {
+    "generic": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": null, "fullLeaves": null, "branchFlowers": null, "petalSprite": null
+    },
+    "cherry": {
+      "greenLeaves": "seasonal_foliage:block/cherry_leaves_green",
+      "autumnLeaves": "seasonal_foliage:block/cherry_leaves_autumn",
+      "sparseLeaves": "seasonal_foliage:block/cherry_leaves_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/cherry_leaves_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/cherry_branch_blossoms",
+      "petalSprite": "seasonal_foliage:block/pink_petals"
+    },
+    "fruit": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/apple_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/pink_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/pink_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/pink_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/cherry_petals"
+    },
+    "white": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/white_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/white_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/white_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/white_petals"
+    },
+    "yellow": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/yellow_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/yellow_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/yellow_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/yellow_petals"
+    },
+    "maple": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/maple_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/maple_autumn",
+      "sparseLeaves": null, "fullLeaves": null,
+      "branchFlowers": "seasonal_foliage:block/seasonal/white_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/white_petals"
+    },
+    "blue_wisteria": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/blue_wisteria_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/blue_wisteria_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/blue_wisteria_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/blue_wisteria_petals"
+    },
+    "pink_wisteria": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/pink_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/pink_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/pink_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/pink_wisteria_petals"
+    },
+    "purple_wisteria": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/purple_wisteria_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/purple_wisteria_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/purple_wisteria_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/purple_wisteria_petals"
+    },
+    "white_wisteria": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/white_wisteria_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/white_wisteria_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/white_wisteria_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/white_petals"
+    },
+    "catkin": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": null, "fullLeaves": null,
+      "branchFlowers": "seasonal_foliage:block/seasonal/willow_catkin_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/willow_catkin_petals"
+    },
+    "witch_hazel": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/seasonal_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/seasonal_autumn",
+      "sparseLeaves": null, "fullLeaves": null,
+      "branchFlowers": "seasonal_foliage:block/seasonal/witch_hazel_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/yellow_petals"
+    },
+    "evergreen": {
+      "greenLeaves": "seasonal_foliage:block/seasonal/evergreen_green",
+      "autumnLeaves": "seasonal_foliage:block/seasonal/evergreen_green",
+      "sparseLeaves": "seasonal_foliage:block/seasonal/evergreen_blossom_sparse",
+      "fullLeaves": "seasonal_foliage:block/seasonal/evergreen_blossom_full",
+      "branchFlowers": "seasonal_foliage:block/seasonal/evergreen_branch_flowers",
+      "petalSprite": "seasonal_foliage:block/evergreen_petals"
+    }
+  },
+  "visuals": {
+    "apple": "fruit", "azalea": "white", "blue_wisteria": "blue_wisteria",
+    "cherry": "cherry", "durian": "evergreen", "fiery_blossom": "yellow",
+    "frosty_blossom": "blue_wisteria", "hawberry": "fruit",
+    "hexerei_willow_catkin": "catkin", "joshua": "white", "kiwi": "fruit",
+    "lychee": "white", "mango": "white", "mangosteen": "white", "maple": "maple",
+    "olive": "white", "orange": "yellow", "palo_verde": "yellow", "peach": "fruit",
+    "persimmon": "fruit", "pink_wisteria": "pink_wisteria", "purple_wisteria": "purple_wisteria",
+    "serene_blossom": "white", "sunny_blossom": "yellow", "warm_blossom": "pink_wisteria",
+    "white_wisteria": "white_wisteria", "willow_catkin": "catkin", "witch_hazel": "witch_hazel"
+  }
+}

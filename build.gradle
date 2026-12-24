@@ -3,9 +3,9 @@ plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
     id 'org.spongepowered.mixin' version '0.7.38'
 }
-group = 'com.bettercontent'
+group = 'com.goodcontent'
 version = project.property('mod_version')
-base { archivesName = 'better-seasonal-trees' }
+base { archivesName = 'dynamic-trees-and-serene-seasons-seasonal-foliage' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -66,30 +66,30 @@ minecraft {
             property 'mixin.env.remapRefMap', 'true'
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
             jvmArgs '-Xmx3G', '-Djava.io.tmpdir=/home/dev/.tmp'
-            mods { better_seasonal_trees { source sourceSets.main } }
+            mods { seasonal_foliage { source sourceSets.main } }
         }
         client { workingDirectory file('evidence/client') }
         visualClient {
             parent minecraft.runs.client
             client true
             workingDirectory visualDir
-            property 'better_seasonal_trees.visualHarness', 'true'
-            if (orchardPack) property 'better_seasonal_trees.orchardFixture', 'true'
-            mods { better_seasonal_trees { source sourceSets.visualHarness } }
+            property 'seasonal_foliage.visualHarness', 'true'
+            if (orchardPack) property 'seasonal_foliage.orchardFixture', 'true'
+            mods { seasonal_foliage { source sourceSets.visualHarness } }
             args '--width', '1280', '--height', '720'
         }
         server {
             workingDirectory persistenceDir
             args '--nogui'
-            property 'better_seasonal_trees.persistence', 'true'
-            property 'better_seasonal_trees.persistenceStage', persistenceStage
-            property 'better_seasonal_trees.persistenceMode', persistenceMode
-            mods { better_seasonal_trees { source sourceSets.persistenceFixture } }
+            property 'seasonal_foliage.persistence', 'true'
+            property 'seasonal_foliage.persistenceStage', persistenceStage
+            property 'seasonal_foliage.persistenceMode', persistenceMode
+            mods { seasonal_foliage { source sourceSets.persistenceFixture } }
         }
         gameTestServer {
             workingDirectory attemptDir
-            property 'forge.enabledGameTestNamespaces', 'better_seasonal_trees'
-            mods { better_seasonal_trees { source sourceSets.nativeFixture; source sourceSets.safetyFixture; source sourceSets.chunkFixture } }
+            property 'forge.enabledGameTestNamespaces', 'seasonal_foliage'
+            mods { seasonal_foliage { source sourceSets.nativeFixture; source sourceSets.safetyFixture; source sourceSets.chunkFixture } }
             args '--nogui', '--spawnPos', '0,100,0'
         }
     }
@@ -118,8 +118,8 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
 }
 mixin {
-    add sourceSets.main, 'better_seasonal_trees.refmap.json'
-    config 'better_seasonal_trees.mixins.json'
+    add sourceSets.main, 'seasonal_foliage.refmap.json'
+    config 'seasonal_foliage.mixins.json'
 }
 tasks.withType(JavaCompile).configureEach { options.release = 17 }
 test {
@@ -144,22 +144,22 @@ tasks.register('prepareMixinResources', Copy) {
     dependsOn 'compileJava'
     from layout.buildDirectory.file('tmp/compileJava/compileJava-refmap.json')
     into layout.buildDirectory.dir('generated/mixinResources')
-    rename { 'better_seasonal_trees.refmap.json' }
+    rename { 'seasonal_foliage.refmap.json' }
 }
 sourceSets.main.resources.srcDir layout.buildDirectory.dir('generated/mixinResources')
 tasks.named('processResources') { dependsOn 'sourceIdentity', 'prepareMixinResources' }
 jar {
     // MixinGradle also contributes this same compiler output to JARs; the resource
     // copy above is required for native run classpaths, which do not use the JAR.
-    filesMatching('better_seasonal_trees.refmap.json') { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
-    manifest { attributes('Implementation-Version': project.version, 'MixinConfigs': 'better_seasonal_trees.mixins.json') }
+    filesMatching('seasonal_foliage.refmap.json') { duplicatesStrategy = DuplicatesStrategy.EXCLUDE }
+    manifest { attributes('Implementation-Version': project.version, 'MixinConfigs': 'seasonal_foliage.mixins.json') }
     finalizedBy 'reobfJar'
 }
 tasks.register('stageRuntimeJar', Copy) {
     dependsOn 'reobfJar'
     from layout.buildDirectory.file('reobfJar/output.jar')
     into layout.buildDirectory.dir('libs')
-    rename { "better-seasonal-trees-${project.version}.jar" }
+    rename { "dynamic-trees-and-serene-seasons-seasonal-foliage-${project.version}.jar" }
 }
 assemble.dependsOn 'stageRuntimeJar'
 
@@ -192,11 +192,11 @@ tasks.register('prepareVisualAttempt') {
             def overlay = file("${orchardPack}/kubejs")
             def art = new File(visualDir, 'resourcepacks/orchard')
             def profiles = new File(visualDir, 'saves/seasonal_visual_fixture/datapacks/orchard')
-            copy { from overlay; into art; include 'assets/better_seasonal_trees/**', 'assets/dtmidgard/**' }
-            copy { from overlay; into profiles; include 'data/better_seasonal_trees/seasonal_trees/dynamictrees__*.json',
-                    'data/better_seasonal_trees/seasonal_trees/dtfruitsdelight__*.json', 'data/better_seasonal_trees/seasonal_trees/birch.json' }
+            copy { from overlay; into art; include 'assets/seasonal_foliage/**', 'assets/dtmidgard/**' }
+            copy { from overlay; into profiles; include 'data/seasonal_foliage/seasonal_trees/dynamictrees__*.json',
+                    'data/seasonal_foliage/seasonal_trees/dtfruitsdelight__*.json', 'data/seasonal_foliage/seasonal_trees/birch.json' }
             // This isolated fixture does not install Ars Nouveau's native leaf textures.
-            def catalogue = new File(art, 'assets/better_seasonal_trees/seasonal_visuals/catalogue.json')
+            def catalogue = new File(art, 'assets/seasonal_foliage/seasonal_visuals/catalogue.json')
             def json = new groovy.json.JsonSlurper().parse(catalogue)
             json.visuals.keySet().removeIf { it.startsWith('archwood_') }
             catalogue.text = groovy.json.JsonOutput.toJson(json)
@@ -231,7 +231,7 @@ tasks.register('verifyNativeLog', Exec) {
 }
 tasks.register('verifyRuntimeJar', Exec) {
     dependsOn 'stageRuntimeJar'
-    commandLine 'python3', '-B', 'scripts/verify_jar.py', "build/libs/better-seasonal-trees-${project.version}.jar"
+    commandLine 'python3', '-B', 'scripts/verify_jar.py', "build/libs/dynamic-trees-and-serene-seasons-seasonal-foliage-${project.version}.jar"
 }
 tasks.register('verifyFast') { dependsOn 'check', 'verifyRuntimeJar' }
 tasks.register('verifyFull') { dependsOn 'verifyFast', 'verifyNativeLog' }

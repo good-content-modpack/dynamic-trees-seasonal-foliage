@@ -8,7 +8,7 @@
     "dtnatures_spirit:orange_maple", "dtnatures_spirit:yellow_maple", "dtnatures_spirit:willow",
     "dtnatures_spirit:blue_wisteria", "dtnatures_spirit:pink_wisteria",
     "dtnatures_spirit:purple_wisteria", "dtnatures_spirit:white_wisteria",
-    "better_hexerei_dynamic_trees:willow", "better_hexerei_dynamic_trees:witch_hazel",
+    "dthexerei:willow", "dthexerei:witch_hazel",
     "dtfruitsdelight:pear", "dtfruitsdelight:peach", "dtfruitsdelight:hawberry",
     "dtfruitsdelight:persimmon", "dtfruitsdelight:kiwi", "dtfruitsdelight:fig",
     "dtquark:fiery_blossom", "dtquark:frosty_blossom", "dtquark:serene_blossom",
@@ -16,7 +16,7 @@
   ],
   "tropicalDry": [
     "dynamictrees:acacia", "dtnatures_spirit:palo_verde", "dtnatures_spirit:mahogany",
-    "better_hexerei_dynamic_trees:mahogany"
+    "dthexerei:mahogany"
   ],
   "evergreenBlossomVerifiedJarPaths": [
     "dynamictrees:azalea", "dtnatures_spirit:olive", "dtnatures_spirit:joshua",
@@ -33,7 +33,7 @@
   "pinnedModRecords": [
     {"file": "DynamicTrees-1.20.1-1.4.11.jar", "modId": "dynamictrees", "sha256": "24885db0f7550055f628c02f0d274bbdd495cd8c6c3bc682b2545beadaf9c020"},
     {"file": "dtnatures_spirit-1.20.1-forge-1.3-all.jar", "modId": "dtnatures_spirit", "sha256": "b6293f7ef2fb7e478d51be1d0fadd13751018471de87cda296d7b301b6b5da38"},
-    {"file": "better-hexerei-dynamic-trees-1.0.1.jar", "modId": "better_hexerei_dynamic_trees", "sha256": "280ec6f926267b2dd258b9cdd9de01810dd95815a3a6355b869f051685f88341"},
+    {"file": "dynamic-trees-for-hexerei-1.0.1.jar", "modId": "dthexerei", "sha256": "280ec6f926267b2dd258b9cdd9de01810dd95815a3a6355b869f051685f88341"},
     {"file": "DynamicTreesFruitsDelight-1.20.1-1.0.0.jar", "modId": "dtfruitsdelight", "sha256": "429bc505975d749fd5096a0119479857834afaa0bf3928a3a4ca5c16398e2604"},
     {"file": "DynamicTreesQuark-1.20.1-2.5.3.jar", "modId": "dtquark", "sha256": "1bdc83a523fd9b3d46e0d80eafbba8bb03c148133cd1f96c5b94b7058cec8344"},
     {"file": "DynamicTreesPlus-1.20.1-1.2.2.jar", "modId": "dynamictreesplus", "sha256": "2860d999e169783f026dd333f30730e1cc07a4bcb7afb0ee76e13fc2bb6334da"},

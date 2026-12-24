@@ -2,29 +2,29 @@ modLoader="javafml"
 loaderVersion="[47,)"
 license="All Rights Reserved"
 [[mods]]
-modId="better_seasonal_trees"
+modId="seasonal_foliage"
 version="${file.jarVersion}"
 displayName="Dynamic Trees & Serene Seasons: Seasonal Foliage"
 description='''Data-driven seasonal shedding and one-use foliage restoration for Dynamic Trees.'''
-[[dependencies.better_seasonal_trees]]
+[[dependencies.seasonal_foliage]]
 modId="forge"
 mandatory=true
 versionRange="[47.4.22,48)"
 ordering="NONE"
 side="BOTH"
-[[dependencies.better_seasonal_trees]]
+[[dependencies.seasonal_foliage]]
 modId="minecraft"
 mandatory=true
 versionRange="[1.20.1,1.20.2)"
 ordering="NONE"
 side="BOTH"
-[[dependencies.better_seasonal_trees]]
+[[dependencies.seasonal_foliage]]
 modId="dynamictrees"
 mandatory=true
 versionRange="[1.20.1-1.4.11]"
 ordering="AFTER"
 side="BOTH"
-[[dependencies.better_seasonal_trees]]
+[[dependencies.seasonal_foliage]]
 modId="sereneseasons"
 mandatory=true
 versionRange="[9.1.0.2,9.1.1)"

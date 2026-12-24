@@ -11,7 +11,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINALS = ROOT / "art" / "originals"
-OUTPUT = ROOT / "src/main/resources/assets/better_seasonal_trees/textures/block"
+OUTPUT = ROOT / "src/main/resources/assets/seasonal_foliage/textures/block"
 MANIFEST = ROOT / "art" / "processing-manifest.json"
 
 
