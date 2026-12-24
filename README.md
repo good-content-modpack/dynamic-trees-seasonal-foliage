@@ -1,4 +1,4 @@
-# Dynamic Trees: Seasonal Foliage
+# Dynamic Trees & Serene Seasons: Seasonal Foliage
 
 Experimental seasonal foliage and blossom addon for **Minecraft 1.20.1 / Forge 47.4.22**, **Dynamic Trees 1.4.10** and **Serene Seasons 9.1.0.2**.
 

@@ -4,7 +4,7 @@ license="All Rights Reserved"
 [[mods]]
 modId="better_seasonal_trees"
 version="${file.jarVersion}"
-displayName="Dynamic Trees: Seasonal Foliage"
+displayName="Dynamic Trees & Serene Seasons: Seasonal Foliage"
 description='''Data-driven seasonal shedding and one-use foliage restoration for Dynamic Trees.'''
 [[dependencies.better_seasonal_trees]]
 modId="forge"
